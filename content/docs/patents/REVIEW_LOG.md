@@ -12633,3 +12633,73 @@ this corrects selection ordering, without a new cryptographic mechanism.
 Patent review: **NOT_TRIGGERED**. A fixed integer bitmap corrects request
 arrival ordering in the existing authenticated channel. No new cryptographic
 primitive, protocol wire format or authority mechanism is introduced.
+
+## 2026-11-29 - Graphics service CPU reference executor
+
+Patent review: **NOT_TRIGGERED** for the private CPU executor increment. Its
+implementation uses ordinary bounded slice fill/copy, the existing pixel
+renderer with an opaque-alpha store, and independent wrapping integer
+increments. The device-free diagnostic uses the existing signed KVM launch
+path and compares fixed output words. It introduces no shader compiler,
+acceleration structure, scheduling optimization, graph transport, display
+composition or DMA mechanism. The broader native GPU API, VirtualGPU, and
+ray-acceleration mechanisms remain **TRIGGERED** before implementation under
+the [Canadian review policy](README.md). This scope decision is technical
+triage. [CPU evidence](../gpu/graphics-api/CPU_REFERENCE.md)
+
+## 2026-11-29 - Single-image CPU render call
+
+Patent review: **NOT_TRIGGERED** for this staged adapter. It encodes five
+fixed scalar fields in the existing versioned call format, checks an existing
+peer queue and image write capability, and calls the already reviewed private
+rectangle renderer. The response reports the number of covered pixels. It
+introduces no new transport, authentication scheme, image-sharing mechanism,
+presentation path or rendering algorithm. The broader graphics mechanisms
+retain their **TRIGGERED** review before implementation.
+[Operation and evidence](../gpu/graphics-api/RENDER_QUEUE.md)
+
+## 2026-11-29 - CPU graphics guest packaging and two-peer diagnostic
+
+Patent review: **NOT_TRIGGERED** for packaging the existing rectangle executor,
+using MRML's existing buffered task calls, and testing its peer queue between
+two diagnostic VMs. This work reuses bounded copies, the exact write grant,
+one-use signing, VM routes and existing mapping retirement. The broader native
+graphics and hardware mechanisms retain their prior **TRIGGERED** review gates.
+[Guest handoff evidence](../gpu/graphics-api/GUEST_HANDOFF.md)
+
+## 2026-11-29 - Graphics task construction and CPL3 client
+
+Patent review: **NOT_TRIGGERED** for the client, shared slice-based syscall
+shim, and local task construction adapter. They use existing buffered IPC,
+exact-rights checks, atomic construction projection, ancestry-based revocation,
+and reserved launch registers. They do not introduce a cross-VM transport.
+The remote endpoint delivery and general graphics mechanisms retain their
+**TRIGGERED** gates. [Task projection evidence](../gpu/graphics-api/GUEST_HANDOFF.md)
+
+## 2026-11-29 - Same signed CPU reference under WHP and KVM
+
+Patent review: **NOT_TRIGGERED** for comparing reference words and observing a
+final intercepted test-port marker on the two existing VMMs. This diagnostic
+adds no transport, shader, rendering or scheduling mechanism.
+[Evidence](../gpu/graphics-api/CPU_REFERENCE.md)
+
+## 2026-11-29 - Bounded CPU integer reference and ray review
+
+Patent review: **NOT_TRIGGERED** for the internal CPU evaluator. The service
+selects typed, straight-line integer arithmetic on disjoint borrowed slices.
+Forward operands, excessive dimensions and excess work reject before output.
+The broader compiler and shader admission work remains **TRIGGERED**.
+[Compute evidence](../gpu/graphics-api/CPU_REFERENCE.md)
+
+Patent review: **TRIGGERED** for ray acceleration. The published Canadian
+application CA2609283A1 describes recursively refining axis-aligned boxes in
+the intersection calculation in claims 1 and 15. The proposed CPU oracle
+would visit each triangle directly, retain the nearest valid hit and stop
+after a fixed number of tests. It would build no box hierarchy or recursive
+refinement. This is a candidate design-around for that limitation only.
+The CIPO application record returned HTTP 429 on 2026-11-29. Canadian
+status, issued claims, any other material rights and grant terms remain
+unverified. The ray implementation remains pending that review.
+[Published application and claims](https://patents.google.com/patent/CA2609283A1/en)
+· [CIPO record](https://brevets-patents.ic.gc.ca/opic-cipo/cpd/eng/patent/2609283/summary.html)
+· [Ray contract](../gpu/graphics-api/PROFILES.md)

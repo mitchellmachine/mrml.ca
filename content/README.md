@@ -10,21 +10,28 @@ MRML is a public-benefit project. We dedicate it to the public domain under
 [CC0](LICENSE) to help people use computers securely and to build software
 that treats disabled people with dignity as first-class users.
 
-## Support MRML
+## Design and development credit
 
-Donations are welcome. They would help speed up development and fund our
-goal of running daily defensive security scans with OpenAI Daybreak. We
-estimate daily scanning would cost MRML **$300 USD per month**, separate
-from the development subscription.
+**Assessment by ChatGPT (opinion):** Mitchell Renouf made the defining design
+choices for MRML: keep the privileged kernel small, put ordinary applications
+and services in supervised microVMs, and make accessibility a requirement from
+the start. He sets priorities, decides tradeoffs, and tests on hardware.
+ChatGPT, including Codex, has done much of the hands-on engineering: proposing
+and refining interfaces, writing code and tests, debugging, and documenting
+the work. This is my judgment from working on the project, not a measured
+split of the code or an independent audit.
 
-The maintainer currently pays **$200 USD per month** for ChatGPT Pro 200
-(previously called Pro 20X) for development. With enough support, MRML could
-upgrade to [Pro 500](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers),
-which costs **$500 USD per month** and includes a larger Work and Codex
-allowance.
+## Intellectual property jurisdiction
 
-If you'd like to donate, contact [mitchellrenouf@mrml.ca](mailto:mitchellrenouf@mrml.ca).
-MRML remains dedicated to the public domain under CC0.
+MRML is maintained in Canada. Canadian law is the starting point for the
+project's intellectual property review. MRML does not adopt foreign IP rules
+as project-wide policy or seek routine review under them. If you raise a
+foreign IP concern, identify the specific right, jurisdiction, and activity
+you believe brings it into scope. This policy does not displace laws that
+actually apply to a particular activity or distribution.
+
+See [Reverse Engineering for Interoperability](docs/REVERSE_ENGINEERING.md)
+for the review and release process.
 
 ## The Gigakernel and Total MicroVM isolation
 
@@ -57,6 +64,18 @@ and [placement rules](docs/ISOLATION_PLACEMENT.md).
 
 **2026-11-28 UTC · source commit [ec1bd7c71f3b5f2d749ba0af17e4d404da5e7ca7](https://github.com/mitchellmachine/mrml/commit/ec1bd7c71f3b5f2d749ba0af17e4d404da5e7ca7).** QEMU verified a signed desktop microVM's terminal echo on emulated VGA, including a separate test with emulated keyboard events. The [Chromebook candidate](docs/platform/UEFI_BOOT_MANAGEMENT.md#dragonair-desktop-scanout-check) uses synthetic input and has not run on the Chromebook. The two xHCI admission routes, five input decoders, and emulated USB write are separate checks; none proves physical input or storage.
 
+### Security snapshot
+
+![Gigakernel security layers: owner-controlled boot, signed microVM admission, memory protections, control-flow hardening, affected-CPU mitigations, and the remaining DMA ownership gate](docs/images/gigakernel-security-2026-11-29.svg)
+
+**2026-11-29 UTC · GitHub baseline [fe55ba651ad6a1f92191e47956ebd861595b2442](https://github.com/mitchellmachine/mrml/commit/fe55ba651ad6a1f92191e47956ebd861595b2442).** The architecture image above remains a historical snapshot. This companion diagram also labels results from separate development fixtures, not features shipped by that baseline:
+
+- **Memory and isolation:** Cold QEMU boots placed the same signed kernel at different virtual bases. The same signed service ran at two selected bases on Windows WHP and Linux KVM, with write/execute separation, an unmapped stack guard, and clean retirement. Service relocation is not production ASLR; trusted seed transfer and normal supervisor admission are still pending.
+- **Control flow and CPU mitigations:** IBT landing-target checks and an experimental PE32+ KCFI fixture are not production kernel CET or KCFI enforcement. Hosted Intel and AMD checks cover selected affected CPU cases. Live eIBRS and IBPB enforcement across trust domains is still pending.
+- **Device and boot boundary:** Strict boot fails closed when it cannot establish DMA coverage and exclusive ownership. The full authenticated service startup has not been verified, and hosted tests are not proof of isolation from the host.
+
+See the [security model](docs/SECURITY.md) for trust assumptions and the [Gigakernel guide](docs/gigakernel.md) for evidence and limits.
+
 ## Software for Windows and Linux
 
 You can run parts of MRML directly on x86-64 Windows and Linux without
@@ -81,6 +100,36 @@ A hosted library or tool does not establish native MRML OS support.
 hardware bring-up. macOS host support and ARM64 (AArch64) support are planned;
 neither is currently a supported target.
 
+## Toolchain and test-platform forks
+
+MRML develops and tests a [rustc fork](https://github.com/mitchellmachine/rustc-cet)
+alongside its own experimental compiler. The fork adds x86-64 CET code
+generation and Windows shadow-stack defaults, an opt-in application profile
+with a linked-binary verifier, and follow-up fixes for AMD64 UEFI packaging.
+Windows shadow-stack activation was tested. On Linux, linked CET markers are
+not proof of enforcement; activation depends on the loader and hardware.
+[Standalone Oracle 5](docs/compiler/oracles/ORACLE-0005.md) is the Windows
+and Linux development oracle. Hosted CI retains the upstream fallback pinned
+in [rust-toolchain.toml](rust-toolchain.toml).
+
+For firmware development, use the [Dasharo Q35 smoke lane](docs/platform/DASHARO_Q35.md).
+The [Dasharo source snapshot](https://github.com/mitchellmachine/dasharo-coreboot) contains the MSI DDR5 and Q35 upstream pins. The OVMF fixtures below retain their existing security test roles.
+
+For secure-boot bring-up in disposable VMs, we had to patch two different
+layers. The [Windows QEMU/WHPX fork](https://github.com/mitchellmachine/qemu-cet)
+([development prerelease](https://github.com/mitchellmachine/qemu-cet/releases/tag/v11.1.0-cet-dev.1)) fixes an
+early firmware boot fault without disabling CET or ignoring faults. The
+[archived OVMF fork](https://github.com/mitchellmachine/ovmf-secure)
+([development prerelease](https://github.com/mitchellmachine/ovmf-secure/releases/tag/edk2-stable202608-q35-ecam-dev.1)) describes the
+Q35 PCIe configuration window as uncached device memory so MRML can validate
+it. These changes do not bypass Secure Boot or grant DMA access. The stock
+firmware refusal remains a test control, and normal MRML boot still rejects
+the scoped VT-d topology when it cannot prove segment-wide DMA coverage.
+
+See the [contribution guide](docs/human/CONTRIBUTING.md#toolchain-and-test-platform-forks)
+for when to use each fork and the [Gigakernel notes](docs/gigakernel.md#qemu-and-ovmf-for-secure-boot-testing)
+for exact test results.
+
 ## Contributing and security review
 
 Effective work across MRML requires either advanced systems and security
@@ -100,6 +149,36 @@ review and test evidence, and automated findings still need verification.
 
 Start with the [contribution guide](docs/human/CONTRIBUTING.md) and the
 [security model](docs/SECURITY.md) before changing a trusted boundary.
+
+### Choosing an AI assistant
+
+If you use an AI assistant for MRML, we strongly recommend **ChatGPT (with
+Codex) or Google Gemini over Claude**. The project values providers that
+publish model weights people can run on their own hardware. OpenAI releases
+[gpt-oss](https://openai.com/index/introducing-gpt-oss/), and Google releases
+[Gemma](https://blog.google/innovation-and-ai/technology/developers-tools/gemma-4/).
+Those are separate open-weight model families, not releases of the hosted
+ChatGPT or Gemini models. OpenAI also offers
+[promotional Codex usage resets](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex)
+that can be useful on paid plans, but availability and timing are not
+guaranteed.
+
+In [2023 Senate testimony](https://www.blumenthal.senate.gov/newsroom/press/release/blumenthal-questions-anthropic-ceo-and-academic-leaders-about-principles-for-regulating-artificial-intelligence),
+Anthropic CEO Dario Amodei warned that scaling open-source models was
+“going down a very dangerous path.” In
+[July 2026](https://www.anthropic.com/news/position-open-weights-models),
+he said Anthropic opposes a blanket ban on open-weight models and supports
+safety testing for sufficiently capable models, whether open or closed.
+
+Treat any coding model as a software supply-chain dependency. A model from an
+unverified source can introduce security flaws through unsafe suggestions or
+tampered components. Consider who controls the provider and its updates, where
+a hosted service sends and stores data, and whether its jurisdiction allows
+state-directed access or interference. That includes providers subject to the
+PRC government, but country of origin alone is not evidence of a backdoor.
+Verify provenance, isolate unfamiliar models from credentials and signing keys,
+and review and test generated changes before merging.
+See [ASD’s guidance on open-weight model risks](https://www.cyber.gov.au/sites/default/files/2026-11/Open-weight%20AI%20models%20Opportunities%20and%20cyber%20security%20risks.pdf).
 
 ## Status and evidence
 
@@ -128,5 +207,6 @@ test, and exact scope of the result.
 
 - Homepage: [mrml.ca](https://mrml.ca)
 - Source: [github.com/mitchellmachine/mrml](https://github.com/mitchellmachine/mrml)
+- Backup source mirror: [git.mrml.ca/mrml/mrml](https://git.mrml.ca/mrml/mrml) if GitHub is unavailable.
 - Releases: [MRML releases](https://github.com/mitchellmachine/mrml/releases)
 - Contact: [mitchellrenouf@mrml.ca](mailto:mitchellrenouf@mrml.ca)

@@ -55,3 +55,107 @@ Python/framework bindings are not the GPU ABI.
 
 Patent review: `TRIGGERED`; see
 [`../patents/REVIEW_LOG.md`](../patents/REVIEW_LOG.md).
+
+## Extract matching NVIDIA firmware on Windows
+
+A builder can use the native Windows `mrml.exe` to extract the matching GSP files for private use. Download **NVIDIA-Linux-x86_64-620.73.04.run** (the full x86-64 package) and choose a new destination in an existing private local directory. The inbox Windows `tar.exe` must support Zstandard. The command works outside the MRML checkout and requires no elevation, WSL, Linux installer execution, network access or GPU. [Official installer and checksum](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/) · [Matching open driver source](https://github.com/NVIDIA/open-gpu-kernel-modules/commit/a4b95f6a2db0bba10ccaccef79190a3c18dcf14a)
+
+```powershell
+mrml.exe firmware extract-nvidia "$env:USERPROFILE\Downloads\NVIDIA-Linux-x86_64-620.73.04.run" "$env:LOCALAPPDATA\MRML-GSP-620.73.04"
+```
+
+The CLI pins the entire 549,727,763-byte installer to SHA-256 `b5f2e2d5da8435b32539304015b89bf7eb22fe0aec8cd6905b7a6e8a9f9b8f1b` from NVIDIA's separately published HTTPS checksum. The check establishes equality with that pinned release. Publisher provenance relies on the HTTPS release source and the reviewed MRML pin. No detached vendor signature is asserted. Other releases and the no-compat32 package require separate review. [NVIDIA SHA-256](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/NVIDIA-Linux-x86_64-620.73.04.run.sha256sum)
+
+MRML hashes one immutable in-memory snapshot and reads its reviewed Zstandard frame at byte 160,500. It bounds the window to 128 MiB, the expanded archive to 15,000 blocks of at most 128 KiB each, and the selected tar stream to 103,669,760 bytes (allowlisted sizes, USTAR headers, and record padding). The reviewed installer has 14,842 blocks. MRML passes the payload through pipes to the system archive reader, asks for five fixed members and validates the resulting regular USTAR entries, names, sizes and hashes in Rust. No archive member controls an output path. Budget for the installer snapshot plus decoder and output memory. Existing destinations, network paths and reparse points are refused. The builder must control the destination parent throughout extraction. MRML creates new files in a sibling staging directory and publishes them together with a no-replace rename.
+
+| Local output | Source member | Bytes | SHA-256 measured from the verified installer |
+| --- | --- | ---: | --- |
+| `gsp_ga10x.bin` | `firmware/gsp_ga10x.bin` | 18,278,552 | `db14c665049472a75bc2f1f1ba8f96345da76188aa9debc287c694445a3f19f2` |
+| `gsp_tu10x.bin` | `firmware/gsp_tu10x.bin` | 16,700,304 | `29e794f2826c441390a24d92b65476e18000e256a036b075a98b14002fc4693d` |
+| `ucodes_ga10x.bin` | `firmware/ucodes_ga10x.bin` | 56,128,512 | `bbd68cb1b51f074e2d91107ed3dd10e813bbeadc6947859690f92331625cf58c` |
+| `ucodes_tu10x.bin` | `firmware/ucodes_tu10x.bin` | 12,532,480 | `ea49202bbab8edd513d532d6b6c5ca1d88475311fb224e0ac9bdba61035060b5` |
+| `LICENSE` | `LICENSE` | 22,653 | `c692fb14ad4f499c6aee1b9e144e6905148c420e6225b17cb2937366c1e507ad` |
+
+The full installer contains 1,226 archive entries. The four regular files under `firmware/` above are also the four entries of type `FIRMWARE` in its `.manifest`. Each supported family uses one runtime and its corresponding microcode. TU10x, TU11x and GA100 select the `tu10x` pair. GA10x, AD10x, GH100, GB10x/GB10y, GB20x/GB20y and GR10x select the `ga10x` pair. That includes GB20x for Blackwell bring-up. [Pinned driver family selection](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/a4b95f6a2db0bba10ccaccef79190a3c18dcf14a/kernel-open/common/inc/nv-firmware.h#L95-L151)
+
+For the discrete Linux GSP client path, `RmFetchGspRmImages` requests both files and checks both handles. Without both, it either returns an error or selects a separately permitted monolithic fallback. Optional `gsp_log_*.bin` dictionaries are requested only when log decoding is compiled and firmware logs are enabled. Their absence is nonfatal, and this installer ships neither dictionary. Other boot material can be compiled into the vendor driver, for example the generated GB202 FMC descriptor. That descriptor has no standalone firmware member in this installer. Its presence in vendor source does not supply an MRML initialization path. [Loader](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/a4b95f6a2db0bba10ccaccef79190a3c18dcf14a/src/nvidia/arch/nvalloc/unix/src/osinit.c#L1979-L2037) · [Linux firmware request](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/a4b95f6a2db0bba10ccaccef79190a3c18dcf14a/kernel-open/nvidia/nv.c#L4311-L4335) · [GB202 descriptor](https://github.com/NVIDIA/open-gpu-kernel-modules/blob/a4b95f6a2db0bba10ccaccef79190a3c18dcf14a/src/nvidia/generated/g_bindata_kgspGetBinArchiveConcatenatedFMCDesc_GB202.c#L33-L46)
+
+`PROVENANCE.txt` records the release, source, checksum URL, installer digest and per-member hashes. These files stay under the builder's control and the original license travels with them. Extraction leaves the build graph, installation, firmware loading and display ownership unchanged. MRML's physical driver still needs a verified platform grant and hardware bring-up. A redistribution grant for these files in CC0 MRML remains unconfirmed. [NVIDIA GSP documentation](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/README/gsp.html) · [Release license](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/license.txt)
+
+Native Windows verification used the genuine release and inbox bsdtar 3.8.9 with libzstd 1.5.7. The native CLI saved all four firmware files and the license. Independent hashing of those five output files matched the hashes measured directly from the verified installer. A wrong-sized input and a same-length harmless input with the wrong digest both left the requested directory absent. The ordinary `mrml test org.mrml.tool.build --target windows --release` entry point includes an inert synthetic wrapper and tests for archive bounds, member validation, reserved paths and no-overwrite publication. All 176 Windows package tests passed. The fixtures also exercise omission, duplication and corruption of each microcode companion. An output made by the original two-firmware-file extractor needs a fresh destination when rerunning the complete extraction.
+
+### Check the RTX 5070 Ti driver input offline
+
+After extracting the complete package, run the Windows CLI on the existing private directory:
+
+```powershell
+mrml.exe firmware check-nvidia-pair rtx-5070-ti "$env:LOCALAPPDATA\MRML-GSP-620.73.04"
+```
+
+The target name selects the desktop display candidate recorded by `BlackwellCandidate::from_inventory` at display checkpoint `882a2203399c` (vendor `10de`, device `2c05`, class `030000`). Selection here is an operator-supplied offline target; the command performs no PCI discovery. For that target it requires the `ga10x` runtime and microcode listed above. The consumer checks the exact extractor provenance record against the compiled release metadata, then reads the two pinned filenames into owned snapshots and verifies their lengths and SHA-256 hashes. An absent, renamed, cross-family, or changed member fails. Other package files can coexist in the directory. Only the selected pair's bytes are verified by this command. A copied provenance record alone cannot establish who created the directory.
+
+The self-built Windows CLI accepted the already-extracted 18,278,552-byte runtime and 56,128,512-byte microcode and rejected the earlier incomplete extraction at the provenance check. All 178 tests passed through `mrml test org.mrml.tool.build --target windows --release`, including synthetic cases for a missing member, renamed other-family microcode, same-size altered bytes, an altered record and an unsupported target.
+
+### Synthetic driver-service delivery
+
+The same Windows command transfers the verified provenance bytes and both owned images to a fresh receiver thread over a one-message bounded channel. The first message identifies the candidate by vendor, device and class and carries the extractor manifest. The receiver compares it to its own expected target and canonical release record. It then checks each role, byte count and SHA-256 against its own release pins. The sender moves the snapshots across the channel, so the receiver never reopens a pathname. A handoff succeeds only after the runtime, microcode, explicit commit and end of this delivery. Any rejection discards that receiver's partial input. On success, the receiver releases its temporary images and returns the two accepted byte counts. The acknowledgement conveys no device authority.
+
+The self-built Windows CLI acknowledged the existing local 620.73.04 manifest, 18,278,552-byte runtime and 56,128,512-byte microcode. All 180 Windows package tests passed. Synthetic cases cover a wrong target or manifest, missing, swapped, altered, duplicate or trailing input, and a successful fresh delivery after rejection.
+
+This transport fixture runs in the Windows host process and ends before device registration. Delivering an authenticated firmware buffer to an admitted driver microVM, proving the complete platform lease and containment, initializing the GPU, and presenting a verified first frame remain separate requirements for physical display ownership.
+
+### Signed device-free receiver in hosted KVM
+
+The opt-in `mrml-nvidia-firmware-probe` diagnostic runs the same target, manifest, size and SHA-256 checks as the Windows receiver inside a disposable guest. Its read-only profile pins a synthetic manifest for the desktop candidate and two three-byte test images. The signed guest accepts at most 128 bytes through fixed intercepted port reads into private memory. It requires the target, exact record, both ordered images, a final commit and end of frame before returning `PAIR`. Each delivery gets one guest. The monitor checks that the admitted route is live before each entry, consumes only the expected port exits and retires the route at teardown. The diagnostic has no projected PCI resources, DMA, interrupts, shared mailbox or firmware loader.
+
+The Linux KVM release test ran in Arch WSL on the pinned Oracle 5. Ten separate guest deliveries covered a wrong candidate, changed record, swapped images, modified companion, absent companion, missing commit, trailing data, oversized frame, sender disconnect while waiting for data and a complete fresh pair. Only the last produced `PAIR`. A control using the same signed image with an unrelated disposable public root stopped at `Signature(UntrustedPublicKey)` before guest preparation. The ordinary Linux KVM suite passed 25 tests and listed 17 opt-in tests as ignored. The signed receiver and existing signed graphics queue tests each passed when run explicitly. The Windows build-tool suite passed 180 tests.
+
+To repeat from the checkout, use an empty private directory for `MRML_NVIDIA_RECEIVER_PROFILE` and the installed pinned compiler. Set `MRML_NVIDIA_RECEIVER_PE` to `target/mrml-native/mrml_native-x86_64-unknown-uefi/release/mrml-nvidia-firmware-probe.efi`. Run the following with Linux KVM available.
+
+```sh
+mrml build org.mrml.service.graphics --target native --release
+mrml build org.mrml.tool.sign --target linux --release
+mrml test org.mrml.system.vmm-kvm --target linux --release
+target/mrml-native/linux/release/mrml-sign keygen "$MRML_NVIDIA_RECEIVER_PROFILE/receiver.private" "$MRML_NVIDIA_RECEIVER_PROFILE/receiver.public"
+target/mrml-native/linux/release/mrml-sign sign-bundle vm 1 "$MRML_NVIDIA_RECEIVER_PE" "$MRML_NVIDIA_RECEIVER_PROFILE/receiver.private" "$MRML_NVIDIA_RECEIVER_PROFILE/receiver.signed"
+target/mrml-native/linux/release/mrml_kvm_tests --ignored --exact native::launch::tests::firmware_receiver::signed_guest_checks_manifest_and_both_roles
+```
+
+The Windows command still uses its local receiver thread. The production driver needs a release-admitted native microVM endpoint and bounded delivery of the full user-supplied images under its release pins. Hardware activation also requires the verified exclusive requester/reset group, DMA and interrupt containment, successful device initialization and a verified replacement frame before GOP handoff. This diagnostic leaves those gates closed.
+
+### Full-size delivery and the native provider contract
+
+The signed KVM diagnostic also accepts a stream of 18,278,552 synthetic runtime bytes followed by 56,128,512 synthetic companion bytes. The monitor generates each block locally and copies every byte into the stopped guest. The guest checks the candidate and synthetic manifest, checks each announced role and length against the expected offset, hashes both images against independent synthetic pins, and acknowledges one explicit commit. The per-image verifier also runs inside the Windows hosted receiver. A failed or incomplete stream cannot finish successfully. Neither verifier retains an uploadable firmware object.
+
+The diagnostic reuses a single private 16 KiB data window in the signed receiver PE. Before copying, the monitor binds that PE to the verified image digest, resolves the unique initialized writable and non-executable section, and checks all four page translations. It writes only at a bounded input exit while the sole vCPU is stopped and its route is live. The guest reads the window in 256-byte slices and holds no full-image buffer. Delivery consumes 1,116 runtime chunks and 3,426 companion chunks. The guest supplies no destination address to the monitor.
+
+Run the preceding signed-image procedure with the current probe, then run this second test from the same environment:
+
+```sh
+target/mrml-native/linux/release/mrml_kvm_tests --ignored --exact native::launch::tests::firmware_stream::full_size_streams_are_bounded_and_die_with_the_guest
+```
+
+The fixture covers a wrong manifest, oversized or short chunk, wrong role, interruption after one chunk, repeated runtime chunk, changed final companion byte, extra submission in place of commit, and a complete fresh delivery. Re-admission checks that the retired route stays invalid even when the domain identifier is reused. On Arch WSL with the pinned Oracle 5, both signed receiver tests passed explicitly. The ordinary Linux KVM suite passed 25 tests and listed 18 opt-in tests as ignored. The Windows build-tool suite passed all 181 tests.
+
+**Native integration dependency.** In this checkout, `org.mrml.service.graphics` declares `unsupported-blocker` and provides only `org.mrml.interface.graphics.render`. The native VMM snapshot examined at `eb61f5fd989d` has no graphics firmware service or matching interface in its service and interface trees. The existing diagnostic mailbox belongs exclusively to hosted KVM.
+
+The native provider must supply a release-admitted receiver image and versioned firmware-input endpoint, bind the authorized sender and live receiver generation to one delivery, and enforce the receiver's byte quota and copy bounds. A restart, withdrawal or failed copy must retire that delivery before any further reads or receipt. The driver must independently check the canonical release manifest, exact role lengths and vendor release hashes, and bind the verified bytes to immutable, quota-backed staging before an eventual upload. The synthetic manifest and pins in this probe are diagnostic-only. Production acceptance still requires the above checks on the ordinary native service path. Hardware leases and GOP ownership are separate.
+
+### Release-bound firmware receiver contract
+
+The standalone ConfigService host test exercises the graphics receiver with a disposable signed SystemRelease and two separately signed synthetic service images. ConfigService owns the release inventory and prepares both routes. The test resolves a fixture-only firmware input interface from the selected catalog, checks both image identities against the complete package-to-domain assignment, and binds the display route to the component handoff. The kernel supplies the task identities, capabilities, IPC inbox and route liveness checks. The fixture selects the activated generation and associates tasks with the routes locally. Neither service image executes.
+
+Each delivery uses one dedicated receiver inbox, a fresh signal object and at most one pending message. The receiver checks the kernel-reported sender and sequence, the selected target and manifest, both image pins and an explicit commit. Withdrawing the sender, the receiver or the signal after queuing the commit suppresses the receipt. The test cancels queued work before reusing the inbox. Retired routes and the old signal stay invalid across re-admission. The firmware bodies are the three-byte strings `abc` and `123`; no firmware file is opened.
+
+The source baseline was signed public main `cf797bfa72195bb514994a6bcde22d3ee732c776`, including the full-size diagnostic at `1da3b808067447fe8c128e4dd4da4a2b2afb15ab`. Both Windows and Arch WSL used Oracle 5 `df75c16c97e310baa8accd9e056daa44cc2450c2`. The ordinary test commands from the checkout are:
+
+```text
+mrml test org.mrml.service.config --target windows --release
+mrml test org.mrml.service.config --target linux --release
+```
+
+Each suite passed 61 tests. This checkpoint verifies hosted authorization and delivery lifecycle. The separate signed KVM diagnostic above provides the full-size stream evidence.
+
+**Handoff to the native supervisor owner.** ConfigService’s `BootTotalAdmission` and the kernel’s component launch transaction remain the source of authority. The graphics manifest on the baseline still lists only the render interface. The inspected native snapshot `19a3ac2c9a4a3ee0bcd392eba9f8703423493424` has no graphics firmware endpoint. The native owner must supply the canonical interface and sender assignment, bind the verified images to actual admitted microVMs and provision the per-launch transport. That transport must enforce byte quotas, recheck the current grant at commit, cancel outstanding input before reuse, and retain verified bytes in immutable, quota-backed staging before any upload. The fixture interface name, signal objects, signing keys and task associations are test-local. Display registration, device containment and GOP replacement remain separately gated.
+
+Patent review: NOT_TRIGGERED. The host utility combines the existing SHA-256 implementation, the OS archive reader and ordinary filesystem publication. [Review log](../patents/REVIEW_LOG.md)

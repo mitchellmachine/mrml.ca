@@ -39,8 +39,8 @@ internal system disk is not a target.
 
 Use the device-free persistent-desktop image for a display-only check. It
 boots one signed desktop microVM and uses a synthetic `echo ready` command.
-The boot compositor tiles the panels at the active framebuffer resolution
-and keeps controls and glyphs compact. This does not set the video mode or
+The boot compositor presents the opened panel, then fits the signed guest's
+120 x 70 raster into the current framebuffer. This does not set the video mode or
 confirm EDID matching. Do not use the KVM-only keyboard image on hardware.
 
 ```text
@@ -60,8 +60,8 @@ preflight the exact file to be written.
 
 Use the same dedicated expendable stick and one-time boot procedure above.
 Record the firmware version, current Secure Boot state and a photo of the
-screen. In the current image, look for a full-width workspace bar, `READY`
-in `CLISHELL`, and (when there is room for the input pane) `11` under `KEYS`.
+screen. In the current persistent profile, the final centered raster shows
+`>READY` in the terminal and `11` under `KEYS`.
 No key presses are required. The earlier images showed `>A` and `1` as a
 small upper-left tile or a scaled centered preview. A lingering `VMX`
 startup label, blank screen, or `NOT PASSED` is not a pass. The diagnostic
@@ -100,9 +100,37 @@ same image; parser tests cover invalid tables independently. Follow the same
 one-time boot and Secure Boot precautions as for the display check.
 
 The Dragonair boot of the inventory image from `4bb41f25` showed
-`I8042 NOT ADVERTISED`. Do not infer that the laptop physically lacks a
-legacy controller. Leave its raw ports untouched and use external USB HID
-as the next functional input candidate.
+`I8042 NOT ADVERTISED`. That diagnostic checks the FADT only. A clear
+legacy bit does not prove that the ACPI namespace lacks a keyboard node.
+
+[Linux's x86 FADT handling](https://code.googlesource.com/linux/torvalds/linux/+/0d19d9e14687ff6f43d6c4806ace9ff682d7703f/arch/x86/kernel/acpi/boot.c)
+distinguishes firmware not advertising i8042 from the platform explicitly
+lacking it. Its [i8042 PnP driver](https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/e739acbe05b06de78ef7089470f122432f651faa/drivers/input/serio/i8042-acpipnpio.h)
+matches ACPI/PnP IDs and reads port and interrupt resources. The
+[MrChromebox board database](https://github.com/MrChromebox/scripts/blob/main/device-db.sh)
+associates Dragonair with Dratini, whose coreboot board configuration
+includes the Chrome EC. In the source matching the reported MrChromebox
+2606.1 firmware, the [Hatch board header](https://github.com/MrChromebox/coreboot/blob/5c8ac8a174703c24e5d20d693f7d42d87c391b39/src/mainboard/google/hatch/variants/baseboard/include/baseboard/ec.h#L71)
+enables the [Chrome EC PS/2 declaration](https://github.com/MrChromebox/coreboot/blob/5c8ac8a174703c24e5d20d693f7d42d87c391b39/src/ec/google/chromeec/acpi/superio.asl#L88-L110).
+The source declares `GOOG000A`, compatibility IDs `PNP0303` and `PNP030B`,
+and defaults to IRQ 1. The actual evaluated namespace and ownership still
+need verification on the booted machine.
+
+The PS/2 broker can now classify an evaluated ACPI PnP inventory. It
+requires one present, enabled and functioning keyboard and the two exact
+one-byte ranges at `0x60` and `0x64` with keyboard IRQ 1. A hardware-reduced
+platform, ambiguous inventory, or invalid resources cannot select this
+route. It does not infer a mouse, execute AML, claim resources, or touch
+ports. The evaluated inventory producer, sole controller claim, and live
+service route remain to be connected. To verify the installed firmware
+without changing it, boot Linux and collect the `i8042` and `serio` messages
+with `dmesg | grep -Ei 'i8042|serio|atkbd|cros.ec'` and any keyboard PnP
+ID and resource records under `/sys/bus/pnp/devices/`. Record the firmware
+version alongside them. The PS/2 keyboard service accepts either raw set 2
+or controller-translated set 1 and emits the same normalized key events.
+Its controller owner must select the mode from the actual stream
+configuration, not guess from keystrokes. This does not establish which
+mode the installed Dragonair firmware uses.
 
 ### Future Chromebook USB write check
 

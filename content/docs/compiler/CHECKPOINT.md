@@ -1,10 +1,84 @@
 # mrml-rustc durable checkpoint
 
+## 2026-11-30: Compound trait-method predicates
+
+Source checking covers primitive ordering and comparison literals,
+supported shared-reference unary operands, and grouped Boolean predicates
+with comparison precedence. This does not add general method invocation
+or runtime dispatch.
+Worker checkpoint: `a2f523a845346d3a439762720be96e6e753fff5b`.
+Oracle: `df75c16c97e310baa8accd9e056daa44cc2450c2`.
+
+
+## 2026-11-30: Primitive operators in checked trait methods
+
+Source checking accepts Boolean and integer inversion, signed integer
+negation, and equality or inequality on supported by-value input types.
+This is type-checking coverage, not runtime method dispatch.
+Worker checkpoint: `73665e38b2cb54f7b45395f1720ec45f06c6ed10`.
+Oracle: `df75c16c97e310baa8accd9e056daa44cc2450c2`.
+
+
+## 2026-11-30: Returned trait-method locals
+
+Source checking now accepts terminal unit-valued method conditionals and
+a typed or inferred local returned directly. Supported annotations include
+scalar and sized symbolic types and references with explicit, inferred, or
+named lifetimes, including references to potentially unsized associated
+types. This does not add general method invocation or runtime dispatch.
+Worker checkpoint: `320a08eb1603cb3f62423dee81385cdbf7816660`.
+Oracle: `df75c16c97e310baa8accd9e056daa44cc2450c2`.
+
+
+## 2026-11-30: Qualified constant types and bounded trait method bodies
+
+The compiler checks qualified and shorthand associated type projections
+in required and supplied scalar trait constants, and resolves bare `Self`
+to the implementation type. Checked trait method definitions accept
+bounded grouping, terminal explicit returns and two-arm Boolean
+conditionals, plus mutable receiver and named parameter bindings. This
+does not add general method calls, runtime dispatch, or associated
+constant value lookup. Worker checkpoint: `0a9a2a2570ecec96a1ea24275696e93a3869f711`.
+Oracle: `df75c16c97e310baa8accd9e056daa44cc2450c2`.
+
 This file is the short recovery record for the independent compiler lane. It
 does not replace `docs/COMPILER.md`, the oracle records, or the detailed
 evidence ledger in `packages/compiler/core/README.md`. If chat history or a local
 worktree is lost, recover this checkpoint first and verify every claim against
 the named commit and current source.
+
+## Oracle 5: reference results and associated constants (2026-11-30)
+
+Recover from the signed integration on `main` that records the worker range
+after `25342220` through `e65319c68ff2ec266a5ee245930bc2a14e781fef`. This
+checkpoint extends source checking to bounded borrowed results and required
+scalar trait constants, including shorthand associated type projections.
+General method calls, runtime dispatch, and use of associated constant values
+in expressions remain outside this checkpoint. Use the standalone Oracle 5
+and re-run compiler core, driver, and assurance on both supported build hosts.
+
+## Oracle 5: trait method checkpoint (2026-11-30)
+
+Recover from the integrated trait-method batch on `main`. The signed
+integration records the worker range after `343057b9` through
+`253422206cf0dc652331f3308a70fdbbf9b23dbf`. It extends source checking
+to generic trait implementations and borrowed parameters, including arrays,
+slices, type parameters, and compatible named input lifetimes. General method
+calls and runtime dispatch remain outside this checkpoint.
+Use standalone ORACLE-0005 (`df75c16c97e310baa8accd9e056daa44cc2450c2`)
+and rerun compiler core, driver, and assurance on Windows gnullvm and Arch WSL
+before promoting another worker batch.
+
+## Oracle 5: associated projection checkpoint
+
+The integrated compiler preserves source checkpoints `35e060c1`, `ad9ac34b`
+and `3b48d081`. Together they check repeated function bounds, diagnose
+unresolvable concrete associated projections when admitting an implementation,
+and resolve contextual `Self` in projection receivers and trait arguments.
+The source checkpoints record paired Rust 2024 conformance fixtures for PE and
+ELF using standalone ORACLE-0005 (`df75c16c97e310baa8accd9e056daa44cc2450c2`).
+The combined integration is gated on the compiler core and driver suites and
+repository assurance on Windows gnullvm and Arch WSL.
 
 ## Integrated literal conformance checkpoint
 
@@ -84,7 +158,10 @@ selection.
   (`Bound runtime place projection facts`), `308c781`
   (`Record stable runtime identifier reads`), and `099b11c` (`Retain bounded
   runtime place facts`).
-- Current build/oracle: `docs/compiler/oracles/ORACLE-0004.md`, rustc
+- Current standalone development oracle: [Oracle 5](oracles/ORACLE-0005.md),
+  selected by verified install prefix on Windows and Linux.
+- Previous upstream oracle and current hosted CI fallback:
+  `docs/compiler/oracles/ORACLE-0004.md`, rustc
   `1.102.0-nightly`, full commit `6c709eb428d472a3c3d93681c1ba37d44a1c27cf`,
   dated 2026-11-25 and distributed as `nightly-2026-11-26`. Arch WSL2
   passed all 1,357 compiler tests. Native Windows passed 1,339 core tests.

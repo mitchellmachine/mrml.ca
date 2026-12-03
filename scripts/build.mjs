@@ -127,7 +127,7 @@ page(home, 'Systems research in Rust', home, `
 <article><h3>${link(home, 'docs/PROJECT_STATUS.md', 'Project status')}</h3><p>See what has been verified, then use the ${link(home, 'docs/ROADMAP.md', 'roadmap')} to follow work in dependency order.</p></article>
 </div>
 </section>
-<section class="section"><h2>Host software and platform plans</h2><p class="intro">MRML build tools, compiler, local ML, media libraries, and Git tools can run directly on Windows or Linux. x86-64 is the primary OS bring-up target; macOS and ARM64 support are planned.</p><p>${link(home, 'README.md', 'Read the software and contribution guide')}</p></section>
+<section class="section"><h2>Host software and platform plans</h2><p class="intro">The MRML build tools, experimental compiler, local ML and media libraries, and Git client have x86-64 Windows and Linux host targets. macOS host support and ARM64 support are planned.</p><p>x86-64 is the primary target for MRML OS. Full-system operation is partially implemented. QEMU tests have shown terminal echo on an emulated display. Physical input and storage still need hardware verification. See the ${link(home, 'docs/PROJECT_STATUS.md', 'project status')} for the scope of each test.</p><p>${link(home, 'README.md', 'Read the software and contribution guide')}</p></section>
 <section class="section callout"><div><h2>Start with the source</h2><p>Read the setup guide, check the trust model, or inspect the repository directly.</p></div>
 <nav aria-label="Starting points">${link(home, 'docs/human/GETTING_STARTED.md', 'Getting started')}${link(home, 'docs/SECURITY.md', 'Security model')}<a href="${repository}">GitHub repository</a></nav></section>`);
 

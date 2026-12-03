@@ -368,7 +368,13 @@ the terminal. The `image-vmx-desktop-persistent` image keeps the same
 VMCS/EPT and guest stack across two yields and submits a synthetic
 `echo ready` to the guest-private `clishell`. The shell parses only the
 `echo` built-in and treats its argument as literal text; unknown commands
-are rejected. There is no external process launch, redirection, disk or
+are rejected. After showing the opened panel, this profile replaces it with
+a 120 x 70 CPU raster generated inside the signed Desktop guest. The final
+reply also preserves the shell's semantic text. The display owner checks
+the live route, output grant and bounded pixel payload before projecting
+the update. [QEMU display evidence](gpu/graphics-api/CPU_REFERENCE.md#signed-desktop-raster-on-the-virtual-display)
+
+There is no external process launch, redirection, disk or
 network access. None of these profiles reads a hardware keyboard.
 
 The `image-vmx-desktop-keyboard` profile shows the idle desktop and opens
@@ -382,6 +388,14 @@ and the final screen. The nested-KVM-only transport sends no controller
 commands and gives the guest no keyboard ports. There is no physical input,
 mouse support or general keymap in this boot profile.
 
+The opt-in Linux test ``live_ps2_broker_reaches_clishell_and_scanout``
+uses QEMU i8042 with a verified translated command byte and KVM for the
+two signed guest images. Build ``org.mrml.service.input-ps2-broker`` and
+``org.mrml.service.desktop`` with ``mrml build <package> --target native
+--release``. Set ``MRML_PS2_BROKER_GUEST_PROBE`` and
+``MRML_DESKTOP_GUEST_PROBE`` to the corresponding release guest EFI files.
+No physical controller registers or firmware keyboard input are used.
+
 The external USB boot-keyboard decoder now tracks validated report edges.
 It waits for an all-released report after attach, a gap, or a malformed
 report and suppresses repeated reports and unordered ordinary-key chords.
@@ -391,9 +405,26 @@ refuses ambiguous interfaces or aliased active endpoints and starts report
 decoding only after the owning transport reports successful HID `SET_PROTOCOL`
 for the selected interface. A hosted desktop test starts from a configuration
 descriptor, checks the control request, routes typed events into the focused
-`clishell`, and checks the submitted `echo hi` output. The USB controller transport,
-interface ownership and isolated report delivery are not part of that
-test; external keyboard support on physical hardware remains unverified.
+`clishell`, and checks the submitted `echo hi` output. A separate opt-in
+QEMU test sends Enter, H and I through an emulated full-speed boot
+keyboard and the scoped xHCI transport. The Linux KVM test
+``live_usb_keyboard_reaches_desktop_microvm_and_scanout`` runs the xHCI driver
+logic in a signed guest against a separate disposable QEMU controller. The
+guest selects HID boot protocol and reads the interrupt-IN reports; the
+monitor only brokers its scoped register/DMA transactions and injects the
+predeclared QMP key transitions. The same reports exercise the native
+kernel inboxes and are cross-checked against a separate signed decoder
+guest. Only the routed presses reach the signed desktop mailbox. The test
+checks memory scanout and withdrawal, not a physical screen or a native
+supervisor boot.
+Build the three release images with ``mrml build <package> --target native
+--release``: ``org.mrml.test.usb-guest-probe`` for
+``MRML_USB_GUEST_PROBE``, ``org.mrml.service.input-usb-keyboard`` for
+``MRML_USB_KEYBOARD_GUEST_PROBE``, and ``org.mrml.service.desktop`` for
+``MRML_DESKTOP_GUEST_PROBE``. Set each variable to its corresponding
+guest EFI artifact before running the opt-in test.
+Production ownership, service-to-service input delivery and external
+keyboards on physical hardware remain unverified.
 
 ### MicroVM task manager prototype
 

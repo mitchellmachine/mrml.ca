@@ -2879,6 +2879,25 @@ directory metadata. Its caller must prove exclusive partition access and
 validate the file extent, including absence of aliases. It is not exposed by
 the read-only FAT32 service.
 
+Storage can register a supervised FAT32 Mount reply against the selected parent
+directory. The launch receipt retains the exact filesystem and block bindings,
+volume, block session and association generation. Root lookup rechecks the
+parent capability and directory generation, both module bindings, both live
+microVM routes and their task-local SIGNAL capabilities. Unmount withdraws
+the local root before submission. Hosted tests exercise the kernel inbox,
+reply sequence, directory revocation and provider replacement.
+
+Live registration requires the placement owner to return a
+`SupervisedMountEndpoint` from `FilesystemProviderLaunchBackend::launch` with
+the original Storage and FAT32 task routes, owner tables and a dedicated
+bidirectional endpoint. READY and subsequent replies must come from the
+launched task on that endpoint. Each Mount or Unmount request and its reply
+occupy consecutive positions in the endpoint sequence. The installed FAT32
+entry still uses block-read transport. An existing-file write needs an
+authenticated association between the stable child and the provider open,
+a controller-issued exclusive sector grant for that medium and open, and
+a flush completion from the same medium.
+
 The polled xHCI controller engine validates MMIO and DMA ranges, initializes
 command/event rings, and addresses one direct USB 2 High-Speed or USB 3
 SuperSpeed device. It reads descriptors on endpoint zero, binds one
@@ -3260,6 +3279,9 @@ halt before mapping if the private QEMU ACPI marker is absent. With the
 marker, the loader admits only the exact q35 topology, rejects conflicts
 with the firmware memory map or framebuffer, and rechecks the complete
 marker, DMAR, and MCFG snapshots against the final map after firmware exit.
+The passive paths build and check their exact window as an unlinked
+subtree before attaching it to the inactive loader root. The writable
+specimens use their separate, explicitly gated construction.
 In the control case, the protected root maps only the remapper's first
 page and the ECAM page of fixture function `00:1b.0`; the BSP independently checks the exclusive
 read-only, non-executable device leaves. The BSP waits at a bounded
@@ -3280,8 +3302,9 @@ Only then does it set the UART scratch byte over private QMP pipes and
 resume. The same signed image rejects the wrong release byte without
 touching either mapped device. With the right byte, it samples only
 fixed VT-d version, capability, extended capability and global status
-registers, and the exact xHCI function's PCI identity, command, class,
-header type and assigned BAR0 pair. The guest BAR base must match the
+registers and root-table address (without following it), and the exact
+xHCI function's PCI identity, command, class, header type and assigned
+BAR0 pair. The guest BAR base must match the
 paused host's observation. Neither side writes a BAR sizing probe, and the
 control guest does not map or read through the BAR. The guest checks the
 capability-derived VT-d arrays against the proven byte extent without reading them. The report
