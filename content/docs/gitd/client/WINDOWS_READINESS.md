@@ -1,0 +1,335 @@
+# Windows Git replacement readiness
+
+Use a fresh native Windows checkout and the installed Rust GNU/LLVM-MinGW toolchain.
+Record the source commit, client binary digest, commands, exit status, and oracle
+version for each run. Keep fixture secrets out of command lines and logs.
+
+- Bootstrap with `cargo build --locked --offline`. Run
+  `mrml.exe build org.mrml.tool.git --target windows --release`,
+  `mrml.exe test org.mrml.tool.git --target windows --release` and
+  `mrml.exe assurance check`. Repeat the package checks on Linux.
+- Invoke `target/mrml-native/windows/release/mrml-git.exe` by absolute path.
+  Use a fresh process with an isolated profile, no production credentials, and
+  only Windows system directories on PATH. Check that git.exe cannot resolve.
+  Invoke stock Git separately by absolute path for independent checks.
+- In directories with spaces, initialize SHA-1 and SHA-256 fixtures. Stage,
+  commit, inspect, branch, switch, rename, merge and restore. Compare trees,
+  parent IDs, staged bytes and clean/dirty status with stock Git. Test rejected
+  options, locked files, interrupted index and ref writes, concurrent writers,
+  non-ASCII names, case-only renames, reserved names and reparse points.
+- In a disposable linked worktree with pending edits, stage and commit while
+  snapshotting both HEADs, indexes and working files. Check shared refs and
+  objects and prove that the other checkout keeps its HEAD, index and contents.
+- Verify the published commit by exact ID against the independently confirmed
+  Ed25519 fingerprint in docs/human/VERIFY_COMMITS.md. Create a disposable
+  Ed25519 commit using the intended Windows signer and check it independently.
+  Reject a changed payload and an unauthorized signer.
+- Against an isolated authenticated endpoint, clone, fetch and fast-forward
+  push, then reject bad credentials and a stale push. Check both peers' refs
+  and object integrity after disconnecting during transfer.
+- From the repository root, Windows CI uses `ls-files --eol -- '*.sh'` and
+  Linux CI uses `ls-files -z -- '*.sh'`. Run the Windows release and
+  `node packages/tools/git/tests/windows/ls-files-eol.cjs` to compare both
+  outputs with stock Git, including opposite index/worktree line endings.
+  The EOL profile covers regular stage-zero files, simple repository text/EOL
+  rules and basename suffix selection. External attribute files and arbitrary
+  Git pathspecs are outside this profile. Windows path reads use the existing
+  conservative ASCII component checks.
+- Host checkpoint and rollback
+  use stash create/store, rev-parse HEAD, and checkout with a pathspec.
+  Inspect attributes and filter configuration for each candidate repository
+  before including LFS in that repository's acceptance run. Observe executable
+  selection in an actual disposable desktop worktree and Handoff.
+
+## Planned network default: Tor
+
+Native MRML Git uses Tor by default for clone, fetch, push, remote discovery, and mirror checks. Every new connection or retry opens a fresh Tor stream on a separate circuit. Do not share circuits or pooled connections with other operations, identities, or the updater. Local Git operations do not need Tor.
+
+If Tor is unavailable or cannot reach the endpoint, fail without silently using a direct socket, local destination DNS, another proxy, or another transport. Preserve HTTPS hostname and SSH host-key verification. If an ordinary Git remote requires authentication, use only its owner-selected credential; Tor does not hide the account from that remote. Git preferences cannot weaken the [updater's separate Tor-only, no-identifiers policy](../../network/UPDATE_METADATA_PRIVACY.md).
+
+This is a design requirement. Require fixture evidence for fresh isolated streams and no direct fallback, then separately qualify supported remotes before declaring readiness.
+
+## Verified scope
+
+The Windows CLI can verify the published Ed25519 commit
+`d2bc51bf3124edb227732f5bd16bbfbc1acd2b01` with its public allowed-signers
+file and the explicit experimental SSH switch. The supported Ed25519 file
+contains one literal principal and one unconditional public key. External
+OpenSSH verification supplies the independent oracle. Protected Ed25519
+commit creation from Windows still requires an integrated signer provider.
+
+Windows status reads the private HEAD and index of a registered linked checkout
+and the common refs and objects. The linked status path checks the local drive
+layout, reciprocal gitdir record and commondir before opening the shared
+repository. On native Windows, stage/add can write the private index. For a protected fixture commit, the owner starts fixture-linked-session and grants a commit request for the fixed fixture-linked branch in the registered sibling checkout. The broker signs its private staged tree and parent. Run mrml-git -C PATH commit --verified-dual BRANCH COMMIT TRUSTED_SSH TRUSTED_PQ to verify both signatures and activate that exact tree and parent under lock. Other linked mutation commands continue to require implementation.
+
+Run packages/tools/git/tests/windows/signing-session.ps1 -LinkedWorktree -Format sha1 and repeat with sha256. The fixture records the primary index, HEAD, pending files and an unrelated branch before staging. It also checks stale staged content, duplicate branch ownership, filename case aliases and competing locks. Coverage is limited to attached, exactly spelled loose branches, ordinary files and index v2/v3 with supported flags and cache-tree metadata. This operation does not append reflogs. Desktop Handoff, abrupt power loss and general-purpose signer enrollment need separate tests.
+
+For Linux archive tests, check every ancestor of the private fixture directory,
+including the filesystem root. The archive validator rejects a non-sticky,
+group- or world-writable ancestor. In the Arch WSL environment, all three
+affected tests failed on both the base and the object-format checkpoint with
+a mode-0777 root. Each passed on both revisions in a disposable mode-0755
+root with a mode-1777 /tmp and the same binaries.
+
+## Reversible cutover
+
+Keep the official executable installed. Record its absolute path and existing
+per-tool settings. After every required check passes, select the candidate by
+absolute path in one disposable consumer and observe the executable actually
+launched. Compare status, both indexes, refs, signatures and integrity. If a
+check fails, stop writes, preserve the fixture and logs, restore the recorded
+per-tool selection and recheck the same repository with the original executable.
+Obtain owner approval before changing a production consumer.
+
+### Repeated authenticated dual publication
+
+Build the Windows Git release package, then run the following from the checkout root.
+
+```powershell
+node packages/tools/git/tests/windows/https-negotiation.cjs --dual
+```
+
+The fixture creates an ephemeral HTTPS bearer, a loopback TLS endpoint, disposable SHA-1 and SHA-256 bare repositories and an independently enrolled fixture signing identity. The native client runs with only Windows System32 on its process PATH. Stock Git serves receive-pack and upload-pack as the independent endpoint, reads the resulting refs, runs fsck and verifies the Ed25519 commit signature. Node crypto separately verifies the ML-DSA-65 signature over the binding reconstructed from the received commit bytes. The test requires Node with ML-DSA context support.
+
+With the experimental SSH gate enabled and the repository's HTTP credential provider set to standard-input, `publish-dual` takes the remote name, short branch name, exact signed commit, expected old branch and notes IDs, and trusted SSH and ML-DSA public key files. Use all-zero IDs for absent refs. It sends one atomic receive-pack transaction for a single child commit and its corresponding new flat proof note. Both old IDs must match. A rejected note, stale lease or missing atomic capability must leave both remote refs intact. When the response is incomplete, the client reads both remote refs from one authenticated receive-pack advertisement. The proposed pair confirms publication. The expected old pair reports unchanged. Any other pair or failed readback reports an unknown outcome. The client makes no automatic second write. For an unknown outcome, restore read access and verify both refs before issuing any new publication.
+
+`fetch-dual` takes the remote name, short branch name and the two trusted public key files. It imports the advertised pair into the object database and prints both verified IDs. Local branch and worktree activation remain separate operations. This fixture covers a headless broker identity, authenticated loopback endpoints, initial and follow-up publication, connection loss before and after application, denied readback, and preservation of both proof notes. Production signers, arbitrary server capability profiles, multi-commit updates and working-tree cutover require separate evidence.
+
+## Two-mirror verification fixture
+
+Run `mrml-git verify-mrml --fixture-mirrors BASE TIP BRANCH MAILBOX SSH_KEY COMMIT_PQ_KEY LOG_PQ_KEY NEW_STORE_A NEW_STORE_B URL_A URL_B` with the experimental SSH gate enabled. Supply each mirror’s independently provisioned 64-hex bearer credential on its own standard-input line, in endpoint order. The fixture requires distinct loopback HTTPS endpoints. Use fresh paths under an owner-controlled directory for the two downloaded object stores. They remain available for inspection. The verifier never activates the downloaded worktrees or runs a signer.
+
+The `--mirrors` form omits both URLs and selects the configured-in-code GitHub and GitLab MRML repository paths. Live endpoint protocol and credential compatibility remain unverified. Supply independent local signer roots and an exact series selection. The command authenticates the mailbox, compares the fetched original commit bytes for every entry through each advertised tip, and verifies both original signatures using each mirror’s own notes. A prefix, fork, missing proof, invalid signature or incomplete comparison returns an error. A tip descending beyond the covered manifest needs a newer manifest. A successful comparison currently reports freshness unknown. It establishes historical agreement at the selected tip.
+
+On Windows, run `node packages/tools/git/tests/windows/https-negotiation.cjs --mirrors` from the checkout root after a native release build. Both endpoints use disposable bearer credentials and a fixture-local CA. Stock Git provides and inspects the bare server fixtures. The native verifier runs with stock Git absent from PATH.
+
+`am --verified` authenticates the original history and refuses application until a fresh authorized dual signer is available. For interoperability tests only, `-C NEW_DIRECTORY am --disposable-unsigned` permits a root series in a new local repository. Its reconstructed commits are unsigned. The command rejects an existing destination.
+
+## Checking the daily publication window
+
+Use `verify-mrml --cadence OWNER_PUBLIC_KEY ANCHOR system --mirrors …` with the normal mirror arguments. The owner public key is a separately pinned 32-byte Ed25519 key. `none` in the anchor position requests historical verification with unknown freshness. A numeric UTC Unix time is accepted only by the loopback fixture profile. A stale publication prints “No new verified commit from the author in the past 24 hours.” and preserves a successful historical comparison. A mismatched pin, invalid signature or malformed policy fails cadence verification. Mirror disagreement has its own failure and reports unknown freshness.
+
+The cover may insert a block immediately before the original mailbox manifest. Start with `MRML cadence cover v1\n`, append the following two signed records, then append `End MRML cadence\n`. Each record uses UTF-8, LF, canonical decimal integers and lowercase hex. Sign the exact record bytes including its version header and final LF with the pinned owner key. Append the appropriate signature line after each record. Neither record enters a Git tree or commit message.
+
+```text
+MRML cadence policy v1
+mirror-a <exact first URL>
+mirror-b <exact second URL>
+ref refs/heads/<branch>
+commit-ssh-sha256 <digest of trusted SSH file bytes>
+commit-pq-sha256 <digest of commit ML-DSA public key>
+log-pq-sha256 <digest of log ML-DSA public key>
+version <positive version>
+activation-commit <exact independently anchored prior commit>
+activation-utc <UTC seconds>
+expires-utc <exclusive UTC seconds>
+interval-seconds 86400
+exception <inclusive start> <exclusive end>
+policy-signature <128 hex characters>
+MRML daily publication v1
+policy-sha256 <digest of unsigned policy bytes>
+mailbox-sha256 <digest of entire original authenticated mailbox without cadence block>
+commit <exact selected descendant tip>
+issued-utc <UTC seconds>
+expires-utc <issued plus 86400>
+publication-signature <128 hex characters>
+```
+
+Omit the exception line for uninterrupted cadence. Multiple windows must be ordered, finite, nonoverlapping and inside the policy lifetime. An exception may start only after or at independent policy observation. Each publication covers a content-changing commit already verified against both mirrors. Author and committer timestamps play no part in the calculation.
+
+The verifier reads an owner-selected anchor from an independent trusted source. The anchor pins the exact policy and publication, including the activation checkpoint. Its `clock-floor` is the trusted UTC high-water mark supplied for the current verification. The authority supplying this file must preserve monotonic versions, publication identity per commit and the highest previously observed clock. Keep it outside repositories, obtain updates independently of the mirrors, and publish updates atomically. An old backup of the anchor cannot establish rollback protection. This command never initializes, replaces, or advances the anchor. Renewing the anchor and protecting the verifier clock are external responsibilities.
+
+```text
+MRML independent cadence anchor v1
+policy-sha256 <independently obtained digest>
+publication-sha256 <independently obtained digest>
+policy-observed <UTC seconds when this policy was independently pinned>
+clock-floor <trusted monotonic observation floor>
+```
+
+## Offline object-format migration fixture
+
+Run `mrml-git migrate-sha256 plan SOURCE SSH_PIN PQ_PIN` first. It writes the deterministic LF-terminated UTF-8 mapping to stdout and reads the exact SHA-1 source root without activating a worktree, contacting a remote or starting a signer. Capture stdout byte-for-byte. Review the HEAD, every supported ref and every reachable object row, including its Git SHA-256 digest over the original object header and bytes. Sign those exact mapping bytes with an independently authorized disposable Ed25519 migration identity. Use its raw 32-byte public key and raw 64-byte signature.
+
+`migrate-sha256 fixture SOURCE NEW_BUNDLE MAP SIGNATURE ATTESTOR_PIN SSH_PIN PQ_PIN` recomputes and checks the mapping before reserving a fresh absolute destination in an existing owner-controlled directory outside a repository. Use an ordinary local filesystem. The final component accepts ASCII letters, digits, spaces, hyphens and underscores. A successful run publishes `verified/` with separate `original/.git` and `converted/.git` object stores, the mapping and the detached migration signature. Both stores are configured bare. No file content or symlink is checked out. An interrupted process may leave an unpublished `pending/` directory. Retry with a different new destination. This is a process-interruption fixture; power-loss durability has not been established.
+
+`migrate-sha256 verify BUNDLE ATTESTOR_PIN SSH_PIN PQ_PIN` works without the source. It reconstructs the mapping from the archive, verifies the independently pinned attestation, and checks the converted refs and object contents. `migrate-sha256 verify-log BUNDLE ATTESTOR_PIN BASE ORIGINAL_TIP MAILBOX LOG_PQ_PIN SSH_PIN PQ_PIN` additionally verifies a supplied v1 signed mailbox log and both original signatures for every covered commit in the archive. Keep any such mailbox separately. All rewritten SHA-256 commits are unsigned. The migration attestation authenticates the old-to-new mapping and the preserved original bytes.
+
+The bounded profile covers symbolic HEAD, branches, lightweight and unsigned annotated tags, ordered merge parents, regular/executable blobs, nested trees and symlink payloads. The original ML-DSA proof notes and their reachable history remain under their exact original ref in the SHA-1 archive. Unreachable objects, reflogs, working files, indexes, configuration and hooks are outside the archive. The planner rejects unsupported refs, noncanonical modes, unmapped gitlinks, extended commit headers, signed tags, unsupported names and alternate/shared or shallow layouts. Planning and conversion refuse an in-progress merge, cherry-pick, revert, rebase, sequencer operation or bisect before creating a destination. A signed source commit requires valid pinned Ed25519 and ML-DSA proofs. The reader limits graph depth to 128 and source payloads to 32 MiB. This fixture does not issue new commit signatures, create remote repositories or convert a live repository.
+
+Run `node packages/tools/git/tests/windows/migration.cjs` after the native Windows release build. The fixture uses stock Git for setup and independent inspection and removes it from the native process PATH.
+
+## Reading committed signer bytes from a linked checkout
+
+The commit-verification guide's `mrml-git show COMMIT:docs/keys/mrml-ssh-allowed-signers`
+form reads the committed regular blob from a registered linked checkout.
+It emits the original blob bytes and leaves pending worktree edits outside the
+result. The Rust `shadow-selected-history.rs` fixture checks byte parity with
+stock Git through `--linked-show`.
+
+## Checkpoint save during edits
+
+Native stash creation reads the existing regular index, HEAD spelling and resolved commit, and records a SHA-256 digest or confirmed absence for each tracked regular file. After constructing the candidate trees it rereads the tracked files, index and HEAD. Any observed difference or failed read aborts capture before returning a clean result or a stash ID. Intermediate objects may remain unreachable. A missing index is refused.
+
+These are sequential observations. Edits reverted between observations, edits after a path's final read, and changes between native stash creation and the host's subsequent HEAD lookup or stash store can escape detection. A successful save identifies the captured Git content. It cannot certify that all files simultaneously had that content or that the checkout still matches it.
+
+For a read-only HEAD lookup, the host tool's literal `mrml-git rev-parse HEAD`
+uses the selected checkout's HEAD, including a registered linked checkout with
+an attached or detached HEAD. This lookup does not determine whether the
+checkout is clean or authorize saving a checkpoint. The Rust
+`shadow-selected-history.rs` fixture checks stdout against stock Git with
+`--rev-parse-head`.
+
+## Inspecting the source of a checkpoint
+
+Run `mrml-git -C REPO stash inspect-checkpoint FULL_ID` for a retained dirty host checkpoint. The command checks the exact local retention ref, two-parent checkpoint and saved-index ancestry, and the types and encoding of both saved trees and their descendants. It prints the checkpoint, original base commit, staged tree and working tree IDs. Inspection reads no tracked files and leaves any interrupted operation and locks in place. It does not classify a recovery journal or assess the destination. Native restore remains disabled.
+
+
+The host checks checkpoint object types with `git cat-file -t FULL_ID` before
+accepting the clean HEAD or storing a dirty snapshot. Native `cat-file -t`
+accepts exact object IDs in registered linked checkouts and reads their common
+object store. The host requires a `commit` result. Native checkpoint creation
+and rollback from a linked checkout require separate support. Use the Rust
+`linked-checkpoint-kind.rs` fixture with absolute paths to stock Git, native
+Git and a new scratch directory to verify the read-only check.
+
+Local `mrml-git fsck --ref-graph` checks canonical byte ordering and unique names
+in reachable trees. A directory sorts as though its name ends in `/`.
+Continue to use stock Git for `git fsck --full --strict`.
+
+## Worktree diff summary
+
+Run `mrml-git diff --stat` for the index-to-working-tree summary, or append
+`--` and one or more literal relative file or directory paths. Path selections
+are relative to the working directory, including in a registered linked
+checkout. The summary covers regular tracked files, deletions and binary byte
+counts. Untracked and staged-only changes are outside this projection.
+
+The bounded profile uses ordinary path names, supports MRML's root text/EOL
+rules and rejects unsupported index entries, attributes, configuration,
+pathspecs and output that would require graph scaling. A refusal prints no
+summary. Run the standalone Rust `worktree-diff-stat.rs` fixture with absolute
+paths to stock Git, the native release executable and a new scratch directory.
+The fixture invokes stock Git as an oracle and leaves the native process PATH
+empty.
+
+For the staged summary from the recovery guide, use `mrml-git diff --cached
+--stat` or `mrml-git diff --staged --stat`, optionally followed by `--` and
+literal relative paths. The comparison uses the checkout's HEAD tree and its
+private index, including detached HEAD and an empty base for an unborn branch.
+It uses stored blob bytes for the statistics. The bounded profile refuses
+revision arguments and selections containing both additions and deletions,
+which can require rename detection. Run the Rust fixture with a fourth
+argument of `--cached` for the staged comparison cases.
+
+On native Windows, the host can also run its literal `git diff` detail
+command in a registered linked checkout. It uses that checkout's private
+index and emits the existing MRML display format, with bounded output and
+the same file and attribute checks as the summary. Run the Rust fixture with
+`--linked-detail` for the focused stock Git comparison.
+
+On native Windows, `mrml-git diff --cached` displays staged changes against
+the selected checkout's own HEAD. It reads that checkout's private index
+and compares stored blob contents, so unstaged edits to a staged file are
+outside the result. Detail refuses mode changes and selections containing
+both additions and deletions. Pass
+`--cached-detail` to the Rust fixture to verify linked checkout behavior.
+
+In a registered linked checkout on native Windows, `mrml-git diff HEAD`
+compares the tracked working copy against that checkout's own HEAD. The
+private index identifies tracked paths and the working copy supplies their
+current contents. The bounded display refuses unsupported modes and mixed
+additions and deletions that can require rename detection. Pass
+`--head-detail` to the Rust fixture for the stock Git comparison.
+
+For these linked detail commands, append `--` and literal relative file
+or directory paths. Quote paths containing spaces. The staged form also
+accepts `diff --staged -- PATH`. Pathspec magic, globs, and paths outside
+the worktree are refused. Pass `--path-detail` to the Rust fixture for the
+Windows path selection comparison.
+
+## Recovery status with a branch header
+
+Run `mrml-git status --short --branch` from the root or an ordinary nested
+directory of a supported checkout. It shows that checkout's branch, detached
+HEAD, or unborn branch above the ordinary short file status. The scan covers
+the whole checkout using its own HEAD and index. Displayed paths are relative
+to the invocation directory. On Windows, the client checks the spelling
+against the retained directory identity. It refuses ambiguous case matches.
+
+Use the same isolated configuration scope as the release status command.
+Set `GIT_CONFIG_NOSYSTEM=1`, `GIT_ATTR_NOSYSTEM=1`, and
+`GIT_CONFIG_GLOBAL=NUL` on Windows or `/dev/null` on Linux. Set
+`XDG_CONFIG_HOME` to an existing private directory with an empty `git`
+subdirectory. These settings are scoped to the invocation.
+
+For an ordinary configured upstream, the command reads the corresponding
+local remote-tracking ref. It supports equal, ahead, behind, diverged, and
+gone with one standard `refs/heads/*:refs/remotes/REMOTE/*` fetch mapping
+and an unambiguous branch remote and merge ref. Counts use verified local
+commit ancestry only, with a limit of 16,384 commits per side. The command
+does not contact the remote. Custom or duplicate mappings, local-branch
+upstreams, shallow history, alternate object stores, replacement refs,
+grafts, and missing commit objects are refused.
+
+In-progress merge, rebase, cherry-pick, revert, or bisect states are outside
+the profile. The file status uses the existing bounded porcelain rules, so
+conflicts and unsupported filters, path encodings, or rename detection also
+cause refusal.
+
+Run the Rust `shadow-selected-history.rs` fixture with absolute stock Git,
+native Git, and fresh scratch paths followed by `--short-branch`.
+
+The commit-verification guide uses `mrml-git rev-list --count COMMIT` to count
+all commits reachable from the audited tip, including merge parents. The count
+uses the selected checkout's refs and shared object store in a registered
+linked worktree. A shared shallow marker causes refusal. The Rust
+`shadow-selected-history.rs` fixture checks this through `--linked-count`.
+The guide's separate full strict check still requires stock Git.
+
+## Inspecting recent local history
+
+The recovery guide's `mrml-git log --oneline --decorate -20` form
+reads the current checkout's HEAD, including a registered linked checkout.
+It shows the last 20 commits in default revision order with unambiguous
+abbreviated IDs and local branch, tag and remote-tracking decorations.
+It accepts ordinary local loose objects and pack/index pairs and supports the
+usual symbolic remote HEAD within the same remote's tracking namespace.
+It uses default presentation and refuses customized log or abbreviation
+settings, shallow history, replacement refs and unsupported object layouts.
+It does not modify refs, indexes or working files.
+
+## Listing Windows worktrees during recovery
+
+Run `mrml-git worktree list --porcelain` from the primary checkout or a
+registered linked checkout. This read-only form lists the primary and
+registered same-drive local Windows worktrees, including attached, detached,
+unborn and locked entries. It checks each present checkout's reciprocal
+registration and reports a missing checkout or marker with Git's
+`prunable` line. It leaves the registration in place.
+
+The profile requires ordinary absolute paths and a readable registry. It
+refuses ambiguous names, reparse points, alternate-drive registrations and
+inconsistent metadata. Lock reasons are single-line printable ASCII.
+The command describes observed metadata and does not guarantee a future
+prune would be safe.
+
+## Read-only checkpoint preparation
+
+The Rust `Repository::prepare_checkpoint` API builds prospective blob and
+tree IDs and uncompressed payloads in memory for supported checkouts.
+On Windows, `Repository::prepare_checkpoint_at` also discovers registered linked
+checkouts. It retains and revalidates the registration, reads the linked HEAD
+and index, and resolves a symbolic HEAD only through an exactly spelled loose
+branch in the common directory. Detached HEAD uses the exact private object ID.
+Its index input is limited to 2 MiB and 1,024 entries. It bounds path depth
+to 16 components, tracked worktree reads to 32 MiB per observation, and
+retained planned payloads to 32 MiB and 4,096 objects. It also limits the total
+of the decoded staged blobs it verifies to 32 MiB.
+
+It compares a second observation of tracked file contents, index and HEAD
+bytes, resolved HEAD, and line-ending mode before returning a dirty plan.
+The sequential recheck is non-atomic and cannot detect every change reverted between
+reads. The plan is data for a later independent publication decision.
+The CLI's stash and restore paths do not consume this API.

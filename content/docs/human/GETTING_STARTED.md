@@ -124,8 +124,30 @@ For the complete build model, read
 [Build system](../build/BUILD_SYSTEM.md). For package extensions, read
 [Artifact extensions](../packages/ARTIFACT_EXTENSIONS.md).
 
+## Toolchain and test-platform forks
+
+- **Rust:** Use [standalone Oracle 5](../compiler/oracles/ORACLE-0005.md)
+  for MRML development on Windows and Linux. It comes from the
+  [rustc fork](https://github.com/mitchellmachine/rustc-cet), not MRML's own
+  experimental compiler. Set `MRML_ORACLE5_ROOT` to the verified installation;
+  the build tool and differential tests reject any other compiler identity.
+  Hosted CI retains the upstream Oracle 4 fallback in
+  [rust-toolchain.toml](../../rust-toolchain.toml). Record linked CET metadata,
+  process activation, and guest boot as separate observations.
+- **OVMF security controls:** Use the [archived patched firmware fork](https://github.com/mitchellmachine/ovmf-secure)
+  ([development prerelease](https://github.com/mitchellmachine/ovmf-secure/releases/tag/edk2-stable202608-q35-ecam-dev.1)) only as an opt-in,
+  disposable Q35 fixture for the PCIe configuration-space (ECAM) check.
+  Preserve stock OVMF as the negative control. The fixture does not supply
+  DMA authorization or replace MRML's normal Secure Boot, release, and
+  IOMMU checks.
+
+For test reports, record the accelerator, firmware build and opt-in setting,
+CPU flags, and terminal boot stage. See the [Gigakernel OVMF evidence](../gigakernel.md#ovmf-for-secure-boot-testing)
+for upstream and local commit IDs. These are separate upstream-derived
+toolchain and test projects under their own licenses, not dependencies to
+copy into the CC0 MRML source tree.
+
 ## Next steps
 
-- Read [Contributing](CONTRIBUTING.md) before changing the repository.
 - Follow [Roadmap](../ROADMAP.md) for dependency-ordered OS work.
 - Use [Recovery](../RECOVERY.md) when resuming work without reliable context.

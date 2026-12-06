@@ -115,14 +115,27 @@ constructor. A public tuple struct's constructor is public when every
 field is public. The type remains publicly re-exportable with restricted
 fields. Both bindings remain locally usable. A public re-export requires
 at least one supported public binding. Cross-crate re-export metadata is
-outside this flat-module subset.
+outside this flat-module subset. The hosted experimental frontend admits
+up to 64 module declarations and 96 import bindings. Its compact import
+table preserves declaration slots for functions, constants, and types.
+The frontend identifies the first declaration or binding beyond its
+respective limit. Compiler library entry points that parse a fixed item
+table still apply the caller's shared item and import limit.
 Each import binds in the namespaces of its target. A type binding
 can share a name with a value binding, and duplicate definitions are checked
 within each namespace. Ordinary function parameters diagnose names that
 resolve to a constant, static, or struct constructor, including imports.
 A type-only name or a function name can be reused as a parameter binding.
+A supported immutable name or wildcard in a free-function parameter can
+be parenthesized before its type annotation.
 Inline const bindings in module initializers apply the same value namespace
 checks. Later local bindings can shadow earlier ones in the block.
+Ordinary `let` statements and supported inline const bindings accept
+parentheses around a single name, a `mut` binding, or a wildcard.
+Grouping preserves the binding's type, initialization, and scope.
+Supported loop statements and value-producing loops accept raw labels such as
+`'r#type`. Raw and ordinary spellings of the same valid label resolve to the
+same loop. Keyword label names require the raw spelling.
 Functions and constants use the original declaration through either name.
 Imported structs and type aliases retain their underlying type identity.
 Imports from `core::primitive` bind supported primitive types in the type
@@ -176,9 +189,13 @@ aliases for the supported types, including `self::` and `crate::` paths,
 and supported `core::primitive` paths. This covers signature identity and
 layout queries for the function pointer. Parentheses can group a supported
 parameter or result type and its pointee without changing type identity.
-Trait checking supports objects of local traits. An
-explicit `'static` bound can precede or follow the principal, and the
-principal can be parenthesized. A trailing `+` is accepted. Pointer and
+Equivalent function pointer signatures share lifetime identity across renamed
+binders, raw lifetime spellings, and elision. A binder can use a raw keyword
+name such as `'r#type`. References treat `'r#static` as `'static`.
+Trait checking supports objects of local traits. An explicit `'static` bound
+can precede or follow the principal. The raw spelling `'r#static` has the same
+identity in either position. The principal can be parenthesized. A trailing
+`+` is accepted. Pointer and
 reference pointees with a top-level `+` require parentheses around the
 whole object type. A trait object can bind associated
 types declared by its principal or an unambiguous inherited trait with
@@ -234,14 +251,18 @@ Generic implementations can use their bare type parameters and
 parameters have separate identities. Method type parameters match
 the declaration by position.
 Supported signatures use unit, primitive scalar values and type aliases,
-or bare method type parameters. A concrete method may state
+or bare method type parameters. A supported parameter name, `mut` binding,
+or wildcard can be parenthesized in a method with a body. A concrete method may state
 `where Self: Sized` when its receiver type satisfies the resolved
 `Sized` marker. The trait declaration governs whether a method
 requires a sized receiver at a call site. A method body that takes
 `self` by value requires a sized receiver. Abstract method
 declarations can name a by-value receiver without a `Sized` bound.
-Other method-specific where clauses remain pending. Borrowed receivers can use explicit or elided
-lifetimes. A method implementation may accept a receiver with an
+Other method-specific where clauses remain pending. Borrowed receivers can use
+explicit or elided lifetimes. Supported method lifetime binders, receiver and
+parameter types, results, and returned-local annotations resolve raw and
+ordinary lifetime spellings to the same name. References treat `'r#static` as
+`'static`. A method implementation may accept a receiver with an
 arbitrary lifetime when the declaration requires `'static`. Receiver
 kind and mutability, value parameter types, and result type must match
 after resolving the trait arguments, their defaults, and `Self`.
@@ -460,11 +481,12 @@ implementations. Use `self::` or `crate::` to refer to a module trait with the
 same name.
 Tuple and unit struct imports also bind their constructor names. Imports produce
 no object symbols. Local aliases can target another import declared before
-or after them. Resolution is bounded by the item count and diagnoses cycles.
+or after them. Resolution is bounded by the populated declaration and
+import tables and diagnoses cycles.
 Type imports that shadow primitive type names are outside the supported subset.
 Groups can mix and nest supported paths, as in
 `use {self::{BASE as seed, step as advance}, core::mem::size_of as bytes};`.
-Each imported alias counts toward the module item limit. Groups support trailing
+Each selected alias counts as one import binding. Groups support trailing
 commas and use the source delimiter depth limit.
 Imports of `size_of`, `align_of`, and `offset_of` from `core::mem` can use an
 absolute or relative path, an optional alias, and groups. Public re-exports
@@ -472,8 +494,50 @@ can expose these names directly or through public aliases. The functions bind
 in the value namespace and take explicit type arguments. The `offset_of`
 macro binds in a separate macro namespace and retains its own visibility.
 Scalar module initializers can call all three imports by their local names
-or through `self::` and `crate::`. Other external imports produce a source
-error.
+or through `self::` and `crate::`. Hosted compilation accepts up to eleven
+enum declarations through `--extern-enum CRATE=PATH` and twenty-one public
+Copy record declarations through `--extern-record CRATE=PATH`. These bounds
+cover the production driver's eleven compiler enums and its eighteen
+compiler and three runtime records. The driver limits each declaration
+source to 1 MiB and their combined source bytes to 17 MiB. Declaration
+parsing uses separate frames, and compilation borrows the heap-backed
+descriptors. Hosted compilation also accepts up to eleven `--extern-const CRATE=PATH`
+inputs within the same source budget. Each file supplies one public `usize`
+constant with an in-range literal initializer or a single name from the same
+supplied crate. References can point to later inputs. Missing dependencies and
+cycles are rejected before compilation. The source can import or alias its name
+and use it in scalar expressions and array lengths. Public Copy enums with single-field tuple variants or
+record variants with named type fields can be imported and aliased before
+their layouts are available. A hosted Copy enum can declare one lifetime
+used by a shared reference to a named type or by a named payload applied
+to that lifetime. An alias can supply an explicit `'static` argument.
+Layout queries and value operations require a supported representation.
+Public Copy records can name the built-in
+`Default` derive and declare up to three lifetime parameters. Importing a
+declaration supplies no derived methods. A type alias can
+instantiate them with explicit `'static` arguments while their layouts are
+unavailable. A record with equally sized scalar fields supports hosted
+x86-64 size and alignment
+queries, including when the fields are private. Public single-Boolean-field
+records can also supply inherent constants. Records whose fields name a type
+dependency can be imported and aliased before their layout is known.
+Layout queries and fields typed with such records require a supported layout.
+The declarations can appear in one import group and retain their crate and type
+identity.
+
+An inherent implementation for a local one-field Boolean struct can declare
+constants of the form `const NAME: Self = Self { field: true };`. An
+exported no-parameter C function can read fields of immutable locals
+initialized from these constants, including public constants of a supplied
+external record. This path folds a Boolean conditional with integer literal
+branches after checking the condition and both result types.
+On hosted x86-64, size and alignment queries also support default Rust structs
+with uniform field layouts, including primitive scalar fields and supported
+imported records. Field offsets for multi-field default Rust structs still
+require a supported representation. Imported private field offsets remain
+unavailable through an enclosing struct. Hosted queries for the prelude
+`Option<T>` also support imported records of uniform integer fields. These
+records require a discriminant because every payload bit pattern is valid.
 Boolean and integer constant initializers, const-helper bodies, and inline
 const blocks can read previously evaluated module constants through their
 aliases. Local bindings keep precedence. Initializers can also call
@@ -548,11 +612,85 @@ and visible imports are outside the current source subset.
 
 Supported functions, including `const fn`, accept `#[inline]`, `#[inline(always)]`,
 and `#[inline(never)]`. The parenthesized modes accept a trailing comma.
-The backend emits the same object bytes with these hints.
+Supported functions also accept the argument-free `#[cold]` optimization hint.
+The backend emits the same object bytes with these hints. MRML rejects
+`#[cold]` on other items, matching Oracle 5 with `unused_attributes` denied.
+Oracle 5's default warning for those placements announces a future error.
+Supported default and implemented trait methods accept the same hints and
+check each body under the trait-method rules. Applying a hint to a required
+signature without a body is rejected, as in Oracle 5 with `unused_attributes`
+denied. Configuration attributes select supported methods, associated
+types, and associated constants before duplicate and implementation checks.
+A selected `cfg_attr` can apply the method hints.
 
 Function, constant, static, and parameter names use the reserved keyword
 check shared with value imports. Raw identifiers keep their normalized
 spelling for lookup, and supported parameters can use a wildcard.
+
+Supported safe function definitions, including `const fn`, accept explicit
+`extern "Rust"` and `extern "C"`. The ABI names can also use raw strings.
+An explicit Rust ABI uses the same internal calling path as an ordinary
+Rust function. MRML ABI exports require a definition without an explicit
+`extern` ABI.
+
+Freestanding sources accept leading, argument-free `#![no_std]` and
+`#![no_main]` attributes, including raw identifier spellings. A leading
+`#![cfg_attr(...)]` can select these attributes using the same predicates
+and nesting rules as item attributes. The driver's `--function` option
+selects the entry declaration explicitly.
+
+Item-level `#[cfg(...)]` supports `true` and `false` literals and can
+combine predicates with `all`, `any`, and `not`. Raw identifier spellings
+refer to named predicates. The `test` predicate is false in the non-test
+artifact frontend. The `target_pointer_width`, `target_arch`, and
+`target_endian` predicates match raw or unescaped strings against the
+explicit target. The x86-64 layout supplies `target_arch = "x86_64"`
+and `target_endian = "little"`. Layouts without the requested property
+report that it is required. Multiple attributes combine as a conjunction.
+Disabled items
+within the supported item syntax are omitted before name resolution.
+Disabled inline and external module declarations are accepted, with
+balanced delimiters required for inline bodies. Disabled `extern crate`
+declarations are parsed and omitted before dependency resolution.
+Disabled `use` declarations accept ordinary path trees, including nested
+groups and glob leaves, without resolving them or introducing bindings.
+The public hosted x86-64 frontend accepts `--target-os windows` for
+PE/COFF output and `--target-os linux` for ELF output. This selects
+`target_os`, `target_family`, and the named `windows` and `unix` predicates
+from the output target. The predicates require an explicit OS selection.
+Feature predicates, enabled module and external crate loading, and test
+artifact compilation remain outside this source subset.
+Scalar module initializers and module-resolved array lengths accept
+unqualified `cfg!` with one supported predicate and an optional trailing
+comma. It produces a Boolean with the same target configuration as the
+item attributes. Hosted size, alignment and field offset queries retain
+that target while resolving lengths, which require `usize`.
+Named and tuple struct fields and enum variants accept `#[cfg(...)]` and
+`#[cfg_attr(...)]` that generates `cfg` guards. The selected fields determine
+names, tuple indices, and layout. The selected variants determine names,
+implicit discriminants, and payload layout. The supported integer, C, and
+transparent payload layouts use the same predicates on their fields.
+A payload with no selected fields keeps its tuple or record constructor form,
+including in enums with the default Rust representation.
+Layout and discriminant lookups replay the declaration's configuration.
+The same guards select parameters of supported free functions, including
+const helpers, and non-receiver parameters of checked trait methods.
+Selected parameters determine arity and argument order.
+Item-level `#[cfg_attr(...)]` uses the same predicates to apply supported
+`cfg`, `repr`, `inline`, `cold`, and the `derive` forms below. Lists can be
+nested and accept trailing commas. Inactive attributes are read as delimited
+source without applying them. Selected structs and enums accept `#[derive()]`.
+A disabled item discards its derives regardless of attribute order.
+The built-in `#[derive(Clone)]` supports local enums with only unit variants.
+The runtime frontend supports a direct variant receiver such as
+`Signal::Ready.clone() as i32`, using the declared discriminant and integer
+cast rules. This path requires an explicit primitive integer cast of at
+most 64 bits. A conflicting explicit built-in `Clone` implementation or
+a repeated derive is diagnosed. Constant expressions reject calls to
+`clone()`. The runtime subset resolves direct variant receivers in modules
+with no other source trait instance method named `clone`. General enum
+value expressions and other active derive traits require the pinned Rust
+compiler.
 
 For supported C ABI functions, `#[unsafe(export_name = "answer_symbol")]`
 sets the emitted PE/COFF or ELF symbol. The public frontend's `--function`
@@ -647,25 +785,72 @@ size and alignment when all discriminants fit one C `int` or C
 `unsigned int` range. Literals use the Rust `isize` discriminant type.
 Wider discriminants require an explicit integer representation, following
 rustc's future-compatibility lint `repr_c_enums_larger_than_int`.
+
+On hosted x86-64, the default Rust layout supports one tuple variant
+carrying a single native enum and at least one unit alternative.
+The field type must have only unit variants, implicit discriminants, and
+one-byte size and alignment. The field's variants plus the outer unit
+alternatives must fit the 256 byte values. Configuration selects the
+active fields and variants before this check. Local type aliases can name
+the field type. This shape supports size and alignment queries. Locally
+declared enums with multiple tuple variants can also use layout queries
+when every payload is a single field of the same integer type up to
+64 bits. Local aliases resolve before checking that the field types match.
+
+The native enum field type can be declared locally or imported from the explicitly
+supplied Rust declaration at `CRATE=PATH`. The file must define one public
+native enum with implicit one-byte tags and may carry the layout-neutral
+built-in derives `Clone`, `Copy`, `Debug`, `Eq`, and `PartialEq`. The input
+contributes layout to this payload position, including through local
+type aliases. For the compiler driver's
+`mrml_rustc::ObjectFormat`, use the actual declaration at
+`packages/compiler/core/src/object_format.rs`.
+
+Closed matches can fold in exported zero-argument `extern "C"` integer
+functions. Each immutable local is a direct enum construction, and the
+tail matches one of those locals. A tuple pattern can bind one imported
+payload whose declaration derives `Copy` and `Clone`. The binding keeps
+the payload's nominal type in nested matches. Each match covers its
+variants explicitly or ends with a wildcard. Arms contain nested closed
+matches or integer literals of the return type. Unselected arms receive
+the same type and exhaustiveness checks. The scope covers local enums
+without explicit trait implementations. Dynamic enum values, general
+patterns, and payload derives remain separate work.
+
 On hosted x86-64, an enum with an integer or C representation can have
 up to eight fields in each tuple or named-field variant. Fields can use
-primitive scalars or unit. A field can name an alias of one of these
-types, including a forward local alias or imported primitive. Qualified
-primitive paths follow the module's type namespace. Raw pointers and
-`'static` references can point to those types, str, or slices of primitive
-scalars or unit. Aliases can name the pointee or the element of such a
-slice. Fixed arrays can contain any of these field types. Pointers and
-references to str and slices occupy 16 bytes. Thin and wide pointers
+primitive scalars, unit, zero-field structs, and fieldless enums.
+Struct payloads can use `repr(C)`, `repr(transparent)`, or the default
+representation with one field. An explicit `repr(Rust)` uses the default
+representation. Struct fields use the types above, supported function
+pointers, or raw pointers and `'static` references to those types, str,
+or slices of those sized types. Each field can also be a fixed array of
+one of these types. Field placement follows the declaration's packing hint.
+Fields can use local aliases and imports.
+Qualified primitive paths follow the module's type namespace.
+Raw pointers and `'static` references can point to these types, str,
+or slices of the sized types.
+Aliases can name the pointee or the element of such a slice. Raw pointer
+pointees accept parenthesized types and qualified primitive paths. Fixed
+arrays can contain any of these field types. Pointers and references
+to str and slices occupy 16 bytes. Thin and wide pointers
 both have eight-byte alignment. Supported function pointer signatures use
 one pointer word. Aliases can name supported pointer, reference, function
 pointer, and array types. A fixed array can contain another array through
 an alias, with at most 64 separately resolved array shapes. The innermost
-element can be a supported scalar, unit, pointer, reference, or function
-pointer type. A zero-length array retains the element's alignment. Array
-lengths use bounded closed integer arithmetic, integer casts, and primitive
-associated constants, with a checked `usize` result.
-The layout checks each field's placement and the final size against the hosted
-x86-64 object-size limit.
+element can be a supported scalar, unit, struct, fieldless enum, pointer,
+reference, or function pointer type. A zero-length array retains the
+element's alignment. Lengths use bounded closed integer arithmetic,
+integer casts, and primitive associated constants with a checked
+`usize` result.
+A represented enum can contain another supported enum by value or as the
+element of a fixed array, including through aliases. A struct stored by
+value can also contain those enums directly or in a fixed array.
+Layout resolution waits for dependent enums regardless of declaration order and
+reports by-value cycles at the unresolved field. Raw pointers and
+`'static` references can name represented enums or slices of them.
+A field can refer to the enum that contains it. The layout checks field
+placement and final size against the hosted x86-64 object-size limit.
 An integer representation puts its tag first in each variant. A C
 representation puts a tag before the aligned union of the variant payloads.
 Combined C and integer hints use the explicit integer for that tag and allow
@@ -676,6 +861,21 @@ alignment and rounds the enum size. A packed struct caps placement alignment
 for an enum field and uses the full enum size. A supported transparent enum
 has one variant. At most one field can contribute nonzero size or alignment
 greater than one. A zero-length array retains its element alignment.
+The local function parser accepts up to eight generic parameters. Named
+lifetimes precede const parameters, whose types are primitive integers,
+`bool`, or `char`. The parser checks duplicate names and recognizes their
+syntax in signatures. A constant initializer can call a safe local Rust
+`const fn` with one integer const parameter by supplying one explicit
+nonnegative integer literal. Its suffix, if present, must match the
+declared type, and its value must fit. The checked const evaluator binds
+the argument without emitting a callable generic function. A function-tail
+expression can also call a safe local Rust helper with one integer const
+parameter, one runtime integer input and an integer result. Runtime calls
+support single-word integers and use the existing bounded inline call
+path. Its const argument uses the same literal checks as the const
+evaluator. Other generic substitutions and exporting a generic function
+remain unsupported.
+
 Explicit discriminants can use closed integer arithmetic, bitwise operations,
 and the primitive associated constants
 `MIN`, `MAX`, and `BITS`. An integer cast retains a known operand type.
@@ -703,15 +903,48 @@ and result type. A type argument can name a local alias of a supported
 integer or Boolean type, or a zero-field struct, including imported names.
 Names resolve in the type namespace even when a value shares the spelling.
 Module initializers validate these type arguments in all branches.
+Anonymous integer and Boolean constants (`const _: Type = expression;`)
+evaluate their initializers, including forward dependencies, without
+binding a module name. Several anonymous constants can appear in one module.
+An anonymous unit constant accepts a unit literal or the prelude
+`assert!(condition)` with one Boolean constant expression and an optional
+trailing comma. A false assertion fails compilation at the initializer.
+Aliases of the unit type and forward constant dependencies are supported.
+A unit block can contain supported assertions in source order and an
+optional unit literal tail.
+The same assertion form supports `core::assert!` when the external
+crate is visible at that path and `::core::assert!` through the
+absolute external path.
+The core assertion macro can be imported and renamed in the macro
+namespace. Local aliases and reexports retain the macro identity, and
+a value can use the same spelling.
+A module-bound assertion macro accepts bare, `self::`, and `crate::`
+paths. The qualified paths require an imported macro binding.
+Module constant initializers and module-resolved array lengths can use
+`MIN`, `MAX`, and `BITS` through local integer aliases and imports,
+including `self::` and `crate::` paths. They can use `core::primitive`
+paths when the root resolves to external core, or absolute
+`::core::primitive` paths. Closed enum discriminants also accept the
+absolute paths. The same constants accept `<Type>::MIN`, `<Type>::MAX`,
+and `<Type>::BITS` paths with supported integer type names, including
+grouped or qualified names. `BITS` has type `u32`. The associated values
+`char::MAX` and `char::REPLACEMENT_CHARACTER` use the same primitive,
+alias, and angle-bracketed paths and retain type `char` in supported
+comparisons and explicit casts. Primitive associated-constant paths and
+`core::mem` layout queries accept raw identifier spellings and apply the
+same namespace and type checks.
 Scalar module initializers can use the Rust prelude functions
 `size_of::<T>()` and `align_of::<T>()`. Module declarations and imports in
-the value namespace take precedence.
+the value namespace take precedence. Layout queries keep their `usize`
+type when used directly in comparisons inside integer constant conditions.
 Scalar const helpers use the same layout names in local initializers, scalar
 assignment operands, expression statements, tails, and straight-line explicit
-returns. Parameters and earlier local values can shadow functions. A new
-binding enters scope after its initializer. Assignment operands use the
-destination scalar type, with an independently typed integer count for a
-compound shift. Expression statements evaluate each expression before
+returns. Const helper expressions also resolve integer associated constants
+through module type paths. Parameters and earlier local values can shadow
+functions. A binding enters scope after its initializer. Assignment
+operands use the destination scalar type, with an independently typed
+integer count for a compound shift. Expression statements evaluate each
+expression before
 discarding its result. Layout queries can wait for later module constants
 that determine array lengths. Scalar branch types are checked before
 evaluation. Conditional returns and `else if`/`else` return chains resolve
@@ -794,7 +1027,7 @@ language as a whole.
 | --- | --- | --- |
 | Rust 2024 semantic changes | **PARTIAL** | The workspace uses edition 2024; the parser accepts required unsafe attributes such as `#[unsafe(no_mangle)]` and a bounded unsafe-function/raw-pointer subset. General edition migration rules, unsafe extern/item rules, temporary lifetime changes, and complete 2024 pattern ergonomics are not implemented. |
 | Versioned MRML ABI | **PARTIAL** | The parser recognizes the exact shared-source `#[mrml_abi::export(version = 1)]` facade on an ordinary public function and records a distinct central `FunctionAbi::MrmlV1` identity with an unmangled export name. Unknown versions, duplicates, malformed fields, private/const/naked uses, and explicit-ABI mixing fail closed. A bounded classifier, x86-64 layout, and central System V/Windows call plan define the initial scalar and borrowed-view subset. Machine-code lowering executes one-word parameters/returns, two-word slice/string parameters and returns, and a bounded `u128`/`i128` subset through that plan, with exact dated-rustc differential evidence across register, stack, and direct `rax`/`rdx` return locations. Wide identity, narrowing, widening, same-width casts, closed literals, typed named constants, and bounded typed `const fn` calls with nested calls, checked arithmetic, bitwise operations, shifts with independently typed distances, lazy conditions and sequences, inline const blocks, same-width casts, and multiple typed parameters are covered alongside unary bitwise inversion, checked and strict negation, signed absolute/strict-absolute/unsigned-absolute values, matching-type bitwise binary expressions, checked matching-type addition/subtraction/multiplication, checked binary shifts plus wrapping/strict/unbounded shift methods, signed/unsigned division/remainder, wrapping addition/subtraction/multiplication/division/remainder/negation/absolute value, saturating addition/subtraction/negation/absolute value, rotations, next-power operations, byte-order conversion, bit reversal and isolation, bit-width and population/leading/trailing counts, power-of-two/multiple/sign predicates through explicit scalar casts, equality/inequality, signed/unsigned ordering, lazy conditional values, block sequences, discarded values, bounded inlined helper calls, and typed locals with whole-value, checked arithmetic, shifts, and bitwise assignment; other wide expressions remain fail-closed. Unsupported types, zero-word parameters, linker, dynamic-loader, cross-language, and physical-hardware evidence remain absent. See `docs/compiler/MRML_ABI_V1.md`. |
-| Let chains | **PARTIALLY IMPLEMENTED** | Scalar literal patterns in the supported `if let` and `while let` conditions compose with Boolean clauses through short-circuit conjunction. Pattern bindings and destructuring remain unsupported. |
+| Let chains | **PARTIALLY IMPLEMENTED** | Supported `if let` and `while let` conditions accept scalar literals and parenthesized scalar literals. These patterns compose with Boolean clauses through short-circuit conjunction. Pattern bindings and destructuring remain unsupported. |
 | Async closures | **NOT IMPLEMENTED** | There is no async/await, generator, future, or async-closure lowering. |
 | Modern borrowing / Polonius | **PARTIAL** | References, explicit and expected-type implicit reborrow ancestry, return coercion-site reborrows, mutable pointee operations, bounded ownership/place/effect facts, fixed-point definite-initialization, direct shared/mutable-loan conflicts, and bounded intermediate-ancestor invalidation across the supported statement/loop CFG exist. Conditional expressions retain bounded program points and canonical nested/sequential edges. General indirect loan identity, regions/outlives reasoning, and complete Polonius-compatible analysis remain unimplemented. |
 | Next-generation trait solving | **PARTIAL** | Method-like built-ins remain recognized directly. Allocation-free goals distinguish concrete types, universe-aware inference variables, explicit bounded universal/existential binders, and rigid placeholders. Exact existential goals recover universe-aware substitutions from exact implementation selection. Flat generic and where-clause existential selection use a bounded symbolic unifier to retain concrete constraints and inference equality classes; one fixed root state recursively composes exact, generic, clause, and projection-equality premises. A 64-entry clause database and 16-frame solver separately prove concrete or skolemized implemented-trait premises. Exact and generic associated values normalize bounded projections after implementation proof; generic values may recursively project through a separate 16-frame visited stack. Bounded existential conjunctions compose implemented-trait and projection-equality predicates in one inference state, deferring and retrying ambiguous predicates after other predicates refine that state. Projection-aware existential and concrete proof evaluate projection premises on clauses and generic implementations, including nested projection proof, while legacy environment-free proof entry points fail closed. Rigid proof checks concrete and placeholder-bearing projection predicates, preserves placeholder identity through generic associated values and nested projections, and recursively proves the selected implementation's trait/projection premises under the existing proof and projection bounds. A 64-node acyclic term arena represents projection-bearing goals under both existential and universal top-level binders; universal instantiation creates a fresh placeholder universe before rigid normalization and proof. Universally bound projection-equality predicates and bounded mixed implemented/projection conjunctions use the same premise-aware rigid normalizer and exact placeholder comparison. Fixed nested universal prefixes advance one universe per binder level, retain level-local placeholder identities, and bound both levels and total parameters. A bounded branch forest assigns independent prefixes disjoint universe segments while globally capping branches, predicates, and binder levels. A fixed 64-trait classification enables opt-in coinductive success only when every goal in a repeated rigid cycle is classified coinductive; rigid projection premises remain mandatory before that cycle may succeed, including within nested universal branch forests. In existential proof, the current substitution is reapplied to every cycle goal and coinduction requires every variable to be resolved to a rigid term. An unresolved classified cycle can be deferred within the existing eight-predicate scheduler while a projection equality refines the state, but returns `Cycle` if no sibling makes progress. Ordinary, mixed, and projection-normalization cycles remain explicit. A coherent 64-entry generic-implementation table rejects flat-head overlap, selects one stable implementation for concrete or rigid queries, and recursively proves instantiated premises while preserving placeholder universes. Symmetric admission checks reject exact/generic overlap in either insertion order. The canonical parser accepts bounded traits with positional type parameters and trailing concrete nominal defaults, supertraits, associated types with flat `Self`/parameter/concrete or projection-valued defaults, and up to eight declaration requirements over flat implemented-trait or projection-equality predicates, including implemented-trait bounds and positional-or-mixed associated bindings desugared from declaration type parameters or explicit declaration `where` bounds; unconditional exact facts; concrete and generic conditional implementations with up to eight implemented-trait or projection-equality premises, including implemented-trait bounds and zero-positional-parameter associated bindings desugared from implementation type parameters; concrete projection obligations; flat generic heads whose parameters occur as complete self or argument positions; and projection-valued generic or exact associated types with flat self/argument positions. Declaration requirements substitute `Self`, complete declaration parameters, and concrete nominal types into every exact, generic, or conditional implementation clause; projection requirements resolve stable source-order-independent associated-type identity and substitute their expected type through the same bounded path. Conditional concrete heads, requirement-bearing exact heads, and exact projection-valued implementations lower as zero-parameter clauses and share exact/generic coherence, recursive projection-aware proof, and generic associated-value normalization. Direct supertraits with `Self`, complete child-parameter, concrete nominal arguments, or positional/mixed associated bindings lower as deduplicated inherited premises on generic and conditional implementations; exact child facts instantiate the same indexed arguments while validating generic or conditional parents through the projection-aware proof environment. Distinct instantiations of one parent trait remain separate required goals, while an exact duplicate requirement—including omitted versus explicitly written default arguments—is rejected. Arbitrary nested parameter constructors, inference in source signatures, parameter-dependent or compound defaults, lifetime/const parameters, compound supertrait arguments, compound associated defaults, associated bounds/generics, general projection types, methods, negative/unsafe/default implementations, inferred operation obligations, higher-ranked or `?Sized` supertraits, specialization, general answer composition, and candidate backtracking remain absent. |
@@ -806,7 +1039,7 @@ language as a whole.
 | Modern const features | **PARTIAL** | Bounded deterministic scalar evaluation supports typed constants, const functions, conditionals, loops, locals, assignments, arrays, and many integer operations. General aggregate evaluation, ownership, traits, const safety, statics/layout queries, and contemporary const-trait behavior remain absent. |
 | Modern integer APIs | **IMPLEMENTED** for a broad bounded subset | Checked, strict, wrapping, saturating, mixed-sign, endian, bit, logarithm, square-root, midpoint, next-multiple/power, and newer nightly bit-manipulation APIs have original tests and native evidence. This does not imply complete library compatibility. |
 | Never-type improvements | **PARTIAL** | Structurally diverging inlined helpers and bounded never-to-supported-result coercion exist. General `!` inference, never parameters, public never ABI, and arbitrary divergence analysis do not. |
-| Modern patterns and match | **PARTIAL** | Bounded scalar constant/range/wildcard patterns and limited matches exist. Destructuring, match ergonomics, guards and ownership-sensitive patterns are incomplete. |
+| Modern patterns and match | **PARTIAL** | Bounded scalar constant/range/wildcard patterns and limited matches exist. Open-ended lower-bounded scalar ranges can be grouped or followed by a supported guard. Scalar patterns and range bounds accept supported associated constants on direct or angle-bracketed primitive type paths. Byte literal endpoints use unsigned byte order. Source diagnostics identify invalid bound order, range types, and endpoints outside the matched type. Destructuring, match ergonomics, guards and ownership-sensitive patterns are incomplete. |
 | Modern unsafe rules | **PARTIAL** | Unsafe functions gate a bounded unchecked integer/raw-pointer subset and unsupported operations fail closed. General unsafe blocks, unsafe traits/impls, extern rules, assembly, provenance, and complete `unsafe_op_in_unsafe_fn` semantics are absent. |
 | Modern unsafe-block delta | **PARTIAL** | A typed bounded `UnsafeBlock` expression now scopes the supported unchecked integer operations, unchecked casts/option extraction, and dangerous scalar raw-pointer dereference, reference conversion, read/write/fill/copy/swap/drop, non-wrapping offset, and pointer-difference operations. Nested blocks and bounded scalar locals are retained through constant, IR, semantic, type, and native-emission consumers. Lexically adjacent operations outside the block fail closed. Unsafe blocks around ordinary assembly statements, general statements, unsupported operations, unsafe traits/implementations, extern rules, complete provenance, and complete `unsafe_op_in_unsafe_fn` semantics remain absent; this row supersedes the general-unsafe-block wording above. |
 | Unsafe inline-assembly statement delta | **PARTIAL** | A bounded `ExpressionStatement` now carries an explicit unsafe-context property when the parser recognizes one `unsafe { asm!(...); }` statement, with an optional semicolon after the block. Both read preanalysis and native emission require that property or an unsafe function. Adjacent assembly after an unrelated unsafe block remains unauthorized. Multiple statements in the same unsafe block, nested unsafe assembly blocks, general macro statements, other unsupported assembly, and general statement-block lowering remain absent; this row narrows the assembly limitation in the unsafe-block delta above. |

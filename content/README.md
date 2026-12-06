@@ -10,6 +10,8 @@ MRML is a public-benefit project. We dedicate it to the public domain under
 [CC0](LICENSE) to help people use computers securely and to build software
 that treats disabled people with dignity as first-class users.
 
+See the [MRML project values](VALUES.md).
+
 ## Design and development credit
 
 **Assessment by ChatGPT (opinion):** Mitchell Renouf made the defining design
@@ -58,17 +60,43 @@ architectural priority or formal verification. See the
 [architecture comparison](docs/gigakernel.md#how-the-gigakernel-compares)
 and [placement rules](docs/ISOLATION_PLACEMENT.md).
 
+The measured x86-64 `normal_boot` kernel binary at `b25c1846` was
+**48 KiB (49,152 bytes) on disk**. This measures the kernel's PE file, not
+the full OS or its runtime memory use. MRML keeps the privileged core small
+by running ordinary services outside it. See the
+[recorded build measurements](https://github.com/mitchellmachine/mrml/blob/283f4535d341cabbc68f3f4c7cd38323f9964080/docs/gigakernel.md#L995-L998).
+
+A signed Gigakernel diagnostic image booted on a bare-metal HP Chromebook
+x360 14c ([Dragonair](https://www.youtube.com/watch?v=lrHJhKEtQEI), linked
+to the Pokémon theme). The [hardware test record](docs/platform/UEFI_BOOT_MANAGEMENT.md#dragonair-desktop-scanout-check)
+shows desktop scanout with synthetic input. Physical keyboard input and
+GPU acceleration were not verified by this test.
+
+Optional gag: [NSA (Team Rocket parody)](https://www.youtube.com/watch?v=ZBVrPWwSlRM).
+
+A project milestone is a general-purpose MRML desktop with
+[GPU acceleration on bare metal](docs/gpu/DRIVER_BRINGUP.md). That milestone
+has not yet been demonstrated end to end. Soundtrack for the push:
+[Europe's “The Final Countdown”](https://www.youtube.com/watch?v=9jK-NcRmVcw).
+
 ### Architecture snapshot
 
-![MRML Gigakernel architecture: signed desktop microVM scanout verified in QEMU, separate controller and input service routes, and pending Chromebook checks](docs/images/gigakernel-2026-11-28-desktop.svg)
+![MRML Gigakernel architecture: owner-selected boot, a small privileged core, separate microVM service roles, and evidence grouped by test environment](docs/images/gigakernel-2026-12-03.svg)
 
-**2026-11-28 UTC · source commit [ec1bd7c71f3b5f2d749ba0af17e4d404da5e7ca7](https://github.com/mitchellmachine/mrml/commit/ec1bd7c71f3b5f2d749ba0af17e4d404da5e7ca7).** QEMU verified a signed desktop microVM's terminal echo on emulated VGA, including a separate test with emulated keyboard events. The [Chromebook candidate](docs/platform/UEFI_BOOT_MANAGEMENT.md#dragonair-desktop-scanout-check) uses synthetic input and has not run on the Chromebook. The two xHCI admission routes, five input decoders, and emulated USB write are separate checks; none proves physical input or storage.
+**2026-12-03 UTC. Source commit: [`f01a41eba4847076bec958715390a074a26b1414`](https://github.com/mitchellmachine/mrml/commit/f01a41eba4847076bec958715390a074a26b1414).**
+The diagram shows the placement rule and each service's role. Evidence is scoped to the environment in which it was collected:
+
+- **Display and input:** [QEMU verified signed desktop echo and emulated keyboard input](docs/platform/UEFI_BOOT_MANAGEMENT.md#dragonair-desktop-scanout-check). The Dragonair displayed both unscaled and scaled diagnostic previews using synthetic input. Physical keyboard and mouse routes remain unverified. QEMU produced two separate xHCI admission routes without starting those driver guests.
+- **Accessibility and storage:** [Windows UI Automation and Arch BRLTTY via AT-SPI](docs/accessibility/DEVELOPMENT_DESKTOP.md) were tested with private displays, not physical Braille. [USB write/readback and supervised FAT32 mount registration](docs/storage/STORAGE_AND_OPTICAL.md#native-usb-mass-storage-bring-up) have separate emulated and component evidence, not a physical USB write.
+- **Graphics and IPC:** [CPU rendering](docs/gpu/graphics-api/CPU_REFERENCE.md) has focused tests. The [authenticated live service handoff](docs/gpu/graphics-api/GUEST_HANDOFF.md) and matched two-microVM IPC measurement remain open. Hosted results do not establish live guest performance.
+
+[Previous architecture snapshot (2026-11-28 UTC)](docs/images/gigakernel-2026-11-28-desktop.svg).
 
 ### Security snapshot
 
 ![Gigakernel security layers: owner-controlled boot, signed microVM admission, memory protections, control-flow hardening, affected-CPU mitigations, and the remaining DMA ownership gate](docs/images/gigakernel-security-2026-11-29.svg)
 
-**2026-11-29 UTC · GitHub baseline [fe55ba651ad6a1f92191e47956ebd861595b2442](https://github.com/mitchellmachine/mrml/commit/fe55ba651ad6a1f92191e47956ebd861595b2442).** The architecture image above remains a historical snapshot. This companion diagram also labels results from separate development fixtures, not features shipped by that baseline:
+**2026-11-29 UTC · GitHub baseline [fe55ba651ad6a1f92191e47956ebd861595b2442](https://github.com/mitchellmachine/mrml/commit/fe55ba651ad6a1f92191e47956ebd861595b2442).** This separate security snapshot keeps its original baseline and includes development fixture results. Those results do not establish features shipped by that baseline:
 
 - **Memory and isolation:** Cold QEMU boots placed the same signed kernel at different virtual bases. The same signed service ran at two selected bases on Windows WHP and Linux KVM, with write/execute separation, an unmapped stack guard, and clean retirement. Service relocation is not production ASLR; trusted seed transfer and normal supervisor admission are still pending.
 - **Control flow and CPU mitigations:** IBT landing-target checks and an experimental PE32+ KCFI fixture are not production kernel CET or KCFI enforcement. Hosted Intel and AMD checks cover selected affected CPU cases. Live eIBRS and IBPB enforcement across trust domains is still pending.
@@ -112,63 +140,26 @@ not proof of enforcement; activation depends on the loader and hardware.
 and Linux development oracle. Hosted CI retains the upstream fallback pinned
 in [rust-toolchain.toml](rust-toolchain.toml).
 
-For firmware development, use the [Dasharo Q35 smoke lane](docs/platform/DASHARO_Q35.md).
-The [Dasharo source snapshot](https://github.com/mitchellmachine/dasharo-coreboot) contains the MSI DDR5 and Q35 upstream pins. The OVMF fixtures below retain their existing security test roles.
-
-For secure-boot bring-up in disposable VMs, we had to patch two different
-layers. The [Windows QEMU/WHPX fork](https://github.com/mitchellmachine/qemu-cet)
-([development prerelease](https://github.com/mitchellmachine/qemu-cet/releases/tag/v11.1.0-cet-dev.1)) fixes an
-early firmware boot fault without disabling CET or ignoring faults. The
+For disposable Q35 firmware testing, the
 [archived OVMF fork](https://github.com/mitchellmachine/ovmf-secure)
 ([development prerelease](https://github.com/mitchellmachine/ovmf-secure/releases/tag/edk2-stable202608-q35-ecam-dev.1)) describes the
 Q35 PCIe configuration window as uncached device memory so MRML can validate
-it. These changes do not bypass Secure Boot or grant DMA access. The stock
+it. The fixture does not bypass Secure Boot or grant DMA access. The stock
 firmware refusal remains a test control, and normal MRML boot still rejects
 the scoped VT-d topology when it cannot prove segment-wide DMA coverage.
 
-See the [contribution guide](docs/human/CONTRIBUTING.md#toolchain-and-test-platform-forks)
-for when to use each fork and the [Gigakernel notes](docs/gigakernel.md#qemu-and-ovmf-for-secure-boot-testing)
+See the [test toolchain guide](docs/human/GETTING_STARTED.md#toolchain-and-test-platform-forks)
+and the [Gigakernel notes](docs/gigakernel.md#ovmf-for-secure-boot-testing)
 for exact test results.
 
-## Contributing and security review
+## Security review
 
-Effective work across MRML requires either advanced systems and security
-expertise or access to specialized defensive cybersecurity models and tools
-with the authorization their providers require. This is a practical
-requirement for sustained implementation and review, especially across the
-Gigakernel, virtualization backends, and device isolation. It is not a
-restriction on who can read the source or reproduce an existing test.
+Code contributions are closed for security and project ownership reasons.
 
-In maintainer Mitchell Renouf's experience, repeated refusals from
-general-purpose AI assistants blocked parts of the work until he had access
-to OpenAI Daybreak for defensive code review. If you rely on AI for this work,
-do not assume a general-purpose assistant can carry the project end to end.
-Use specialized tooling only within its authorized scope. Tool access does
-not override safeguards or replace engineering judgment: changes still need
-review and test evidence, and automated findings still need verification.
-
-Start with the [contribution guide](docs/human/CONTRIBUTING.md) and the
-[security model](docs/SECURITY.md) before changing a trusted boundary.
-
-### Choosing an AI assistant
-
-If you use an AI assistant for MRML, we strongly recommend **ChatGPT (with
-Codex) or Google Gemini over Claude**. The project values providers that
-publish model weights people can run on their own hardware. OpenAI releases
-[gpt-oss](https://openai.com/index/introducing-gpt-oss/), and Google releases
-[Gemma](https://blog.google/innovation-and-ai/technology/developers-tools/gemma-4/).
-Those are separate open-weight model families, not releases of the hosted
-ChatGPT or Gemini models. OpenAI also offers
-[promotional Codex usage resets](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex)
-that can be useful on paid plans, but availability and timing are not
-guaranteed.
-
-In [2023 Senate testimony](https://www.blumenthal.senate.gov/newsroom/press/release/blumenthal-questions-anthropic-ceo-and-academic-leaders-about-principles-for-regulating-artificial-intelligence),
-Anthropic CEO Dario Amodei warned that scaling open-source models was
-“going down a very dangerous path.” In
-[July 2026](https://www.anthropic.com/news/position-open-weights-models),
-he said Anthropic opposes a blanket ban on open-weight models and supports
-safety testing for sufficiently capable models, whether open or closed.
+See the [security model](docs/SECURITY.md) for trust boundaries and claim limits.
+Security-sensitive changes require review and test evidence. Use specialized
+defensive tooling only within its authorized scope, and independently verify
+automated findings.
 
 Treat any coding model as a software supply-chain dependency. A model from an
 unverified source can introduce security flaws through unsafe suggestions or

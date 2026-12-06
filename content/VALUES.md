@@ -27,6 +27,12 @@ recovery authentication, but the owner retains a documented path to understand,
 change, recover, and authorize their own system without silently weakening
 rollback protection.
 
+The Snowden revelations are one reason MRML is skeptical of treating
+institutional trust as a security guarantee. A valid certificate can
+[authenticate a service](https://www.rfc-editor.org/rfc/rfc9525.html), but
+treating it as proof of privacy or safety gives a false sense of security.
+Trust should be visible, limited, and under the owner's control.
+
 > **Intelligence does not imply authority.**
 
 AI is a capability-constrained principal. Intelligence, autonomy, model size,
@@ -89,6 +95,18 @@ or sources of training data. Technology serves people and preserves dignity.
 - **Interoperability without lock-in:** documented interfaces and practical
   export paths should let owners choose third-party software and services under
   least authority; security is not an excuse for vendor lock-in.
+- **No backdoors:** MRML will not build backdoors. The system is designed to
+  rule out hidden access paths that bypass the owner's policy, including
+  undocumented privileged exceptions and targeted delivery of altered
+  updates. This is a design requirement, not a claim that bugs or tampering
+  are impossible.
+- **Resist coercion through infrastructure design.** MRML’s update servers
+  must not use account, device, or network identifiers to select what a person
+  receives. Every supported release channel must publish the same signed
+  metadata and reproducible artifacts for everyone on that channel. Clients
+  must reject releases they cannot verify against an independently witnessed
+  public history, even if a distribution server is compromised or pressured to
+  serve a different build.
 - **No owner-hostile DRM:** publisher identity, signatures, licenses, or metadata
   describe policy requests but do not create kernel authority against the owner.
 - **Freedom to understand:** preserve whole-system traceability, readable source,

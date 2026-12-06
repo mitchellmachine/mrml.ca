@@ -433,8 +433,9 @@ must not become Secure Boot or release-signing authority.
 
 ## Store and transport
 
-The initial catalog may use GitHub Pages and package artifacts may use GitHub
-Releases, but GitHub is transport, not the root of trust. Signed catalog records
+[Tor-only update metadata](network/UPDATE_METADATA_PRIVACY.md) is the design requirement for all online release, Store-update, and recovery metadata. Use HTTPS to `mrml.ca` through a Tor exit with no direct fallback. Every signed online artifact record carries both SHA-512 and SHA3-512, and both must match. Offline recovery can still consume independently verified owner-controlled media.
+
+GitHub Pages and releases can remain public publication and payload locations. An online updater must not fetch update metadata directly from them. Transport is not the root of trust. Signed catalog records
 bind identity, version, size, digest, architecture, publisher/signature, and one
 or more neutral sources such as mirrors, local media, local/enterprise stores,
 or GitHub. Artifact identity survives transport changes.
@@ -614,6 +615,8 @@ drivers. Profile data requests components and policy; admission still grants
 each capability explicitly.
 
 ## Activation, recovery, and rollback
+
+Before activating a normal update, [rebuild the changed artifacts locally](build/REPRODUCIBLE_UPDATE_VERIFICATION.md#local-verification-before-activation) and compare the complete output. Only format-defined certificate/signing material is excluded from the comparison and verified separately. A mismatch or missing verification leaves the current generation active.
 
 Online servicing resolves a requested change into a staged candidate generation;
 active immutable packages are never patched in place. Offline servicing exposes
