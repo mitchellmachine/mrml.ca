@@ -30,28 +30,29 @@ tests, and dated evidence to determine what works.
 ## 3. Select the pinned Rust toolchain
 
 For x86-64 Linux and Windows development, install the signed standalone
-[Oracle 5 bundle](../compiler/oracles/ORACLE-0005.md) and verify its checksums
-before unpacking. Point `MRML_ORACLE5_ROOT` at the absolute installation
-directory containing `bin` before sourcing the setup helper. For example,
-on Linux:
+[Oracle 6 bundle](../compiler/oracles/ORACLE-0006.md). Download Linux from
+`oracle-6-r2` or Windows from `oracle-6`, then verify either archive against
+the signed r2 manifest before unpacking. Before sourcing the setup helper,
+point `MRML_ORACLE6_ROOT` at the absolute installation directory
+containing `bin`. On Linux:
 
 ```sh
-export MRML_ORACLE5_ROOT=/absolute/path/to/oracle-5
+export MRML_ORACLE6_ROOT=/absolute/path/to/oracle-6
 source tools/toolchain/setup-oracle.sh
 ```
 
 In Windows PowerShell:
 
 ```powershell
-$env:MRML_ORACLE5_ROOT = 'C:\path\to\oracle-5'
+$env:MRML_ORACLE6_ROOT = 'C:\path\to\oracle-6'
 . .\tools\toolchain\setup-oracle.ps1
 ```
 
 The helpers verify the exact compiler commit and host and put the bundle on
 PATH. The Windows bundle includes LLVM-MinGW; no MSVC or Windows SDK is
-required. Do not leave `MRML_ORACLE5_ROOT` unset for standalone setup: that
-selects the separate Oracle 4 rustup fallback retained for hosted CI. Do
-not substitute an arbitrary installed nightly for either pin.
+required. Do not leave `MRML_ORACLE6_ROOT` unset for standalone setup: that
+selects the separate Oracle 4 rustup fallback for local comparisons. Hosted
+CI requires a verified Oracle 6 prefix.
 
 ## 4. Bootstrap the build tool
 
@@ -126,14 +127,14 @@ For the complete build model, read
 
 ## Toolchain and test-platform forks
 
-- **Rust:** Use [standalone Oracle 5](../compiler/oracles/ORACLE-0005.md)
+- **Rust:** Use [standalone Oracle 6](../compiler/oracles/ORACLE-0006.md)
   for MRML development on Windows and Linux. It comes from the
   [rustc fork](https://github.com/mitchellmachine/rustc-cet), not MRML's own
-  experimental compiler. Set `MRML_ORACLE5_ROOT` to the verified installation;
+  experimental compiler. Set `MRML_ORACLE6_ROOT` to the verified installation;
   the build tool and differential tests reject any other compiler identity.
-  Hosted CI retains the upstream Oracle 4 fallback in
-  [rust-toolchain.toml](../../rust-toolchain.toml). Record linked CET metadata,
-  process activation, and guest boot as separate observations.
+  Hosted CI requires the signed Oracle 6 r2 manifest. For local Oracle 4
+  comparison, use [rust-toolchain.toml](../../rust-toolchain.toml). Record linked
+  CET metadata, process activation, and guest boot as separate observations.
 - **OVMF security controls:** Use the [archived patched firmware fork](https://github.com/mitchellmachine/ovmf-secure)
   ([development prerelease](https://github.com/mitchellmachine/ovmf-secure/releases/tag/edk2-stable202608-q35-ecam-dev.1)) only as an opt-in,
   disposable Q35 fixture for the PCIe configuration-space (ECAM) check.

@@ -1,5 +1,5 @@
 {
-  "revision": "dbfa6fea619b84078daa16336229fa411a568e1f",
+  "revision": "e348a9b268d109403a60306367b20badc3288841",
   "paths": [
     "LICENSE",
     "README.md",
@@ -23,6 +23,8 @@
     "docs/REVERSE_ENGINEERING.md",
     "docs/ROADMAP.md",
     "docs/SECURITY.md",
+    "docs/SECURITY_MAP.md",
+    "docs/SECURITY_MAP_USAGE.md",
     "docs/STATUS.md",
     "docs/UNSAFE_INVENTORY.md",
     "docs/accessibility/BRAILLE_INTERFACE.md",
@@ -41,6 +43,7 @@
     "docs/compiler/oracles/ORACLE-0003.md",
     "docs/compiler/oracles/ORACLE-0004.md",
     "docs/compiler/oracles/ORACLE-0005.md",
+    "docs/compiler/oracles/ORACLE-0006.md",
     "docs/gigakernel.md",
     "docs/gitd/authority/CHANNEL.md",
     "docs/gitd/client/KEY_PROVIDERS.md",
