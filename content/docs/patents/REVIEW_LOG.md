@@ -1,5 +1,281 @@
 # Patent review log
 
+## 2026-12-09 - Hosted GPT-OSS 20B paired prefill
+
+- **Result:** **TRIGGERED**, scoped technical design-around comparison.
+  This extends the screened grouped CPU projection and resident CUDA
+  graph only within the bounded single-device profile below.
+- **Scope:** pair at most two already-selected requests per expert in a
+  16-position tile of one prompt. Read the unchanged resident MXFP4
+  weights using the ordinary FP32 warp dot products, retain each
+  original request and rank, and apply the same per-token residual
+  order and ascending causal attention. No new routing, adaptation,
+  replica placement, network, hot expert cache, activation quantization,
+  tensor-core format, or cross-session requests are introduced.
+- **Scope exclusions:** [US20250086424A1 claim 1](https://patents.google.com/patent/US20250086424A1/en#claims)
+  requires network-side MoE infrastructure and tracking. [US20250356216A1](https://patents.google.com/patent/US20250356216A1/en#claims)
+  balances requests across expert placements on multiple units.
+  [WO2026109962A1](https://patents.google.com/patent/WO2026109962A1/en#claims)
+  concerns shared experts across multiple model requests. The new graph
+  uses one resident model, unchanged learned selections, and one
+  exclusive stream; it contains none of those mechanisms. The prior
+  grouped-projection exclusions for soft routing and dynamic hot
+  expert residency still apply.
+- No Canadian right or status is inferred from these foreign
+  publications or from a search miss. This engineering comparison is
+  not legal advice, patent clearance, or an expansion of jurisdiction.
+
+### 2026-12-10 follow-up: Q/K/V row reads
+
+- **Result:** **NOT_TRIGGERED** for this refinement of the same bounded
+  paired prefill. One resident model, one session, and one CUDA stream
+  still operate on the original FP32 input order. Two already-normalized
+  positions share a Q8 row read and keep independent sums. The existing
+  causal KV order and expert routing are unchanged. No cross-session
+  batching, change of quantization, or new accelerator interface.
+
+### 2026-12-10 follow-up: attention output row reads
+
+- **Result:** **NOT_TRIGGERED** for applying the same bounded Q8 row reuse
+  to the attention output projection. It follows the unchanged
+  chronological KV and attention stages, retains independent FP32
+  sums and residuals, and uses existing per-position records. No
+  cross-session batching, quantization change, or new device interface.
+  This is a technical screen, not patent clearance.
+
+
+### 2026-12-10 follow-up: shorter prompt remainder
+
+- **Result:** **NOT_TRIGGERED** for adding an eight-position remainder
+  that uses the same weight reads, causal order, per-token math and
+  allocated arena as the sixteen-position graph. No new routing,
+  cross-session batching, quantization, or device interface.
+  This is a technical screen, not patent clearance.
+
+
+### 2026-12-10 follow-up: expert list and singleton projections
+
+- **Result:** **NOT_TRIGGERED** for parallel construction of the same
+  bounded request list and removal of an unused second accumulation on
+  singleton requests. No new routing, math order, capacity, device
+  interface or multi-session batching. This is a technical screen, not
+  patent clearance.
+
+
+### 2026-12-10 follow-up: grid batching for normalization and routing
+
+- **Result:** **NOT_TRIGGERED** for launching independent existing
+  normalization and router work in one bounded grid per stage. The same
+  token records, rank order, arithmetic, and causal attention are used.
+  No new routing, quantization, device interface, or cross-session
+  batching. This is a technical screen, not patent clearance.
+
+
+### 2026-12-10 follow-up: pointwise grid batching
+
+- **Result:** **NOT_TRIGGERED** for applying the same bounded record grid
+  to independent activation and residual work. Existing arithmetic,
+  producer order, record lifetimes, and numerical-status checks are
+  retained. No new accelerator interface, quantization, or cross-session
+  batching. This is a technical screen, not patent clearance.
+
+
+## 2026-12-09 - Hosted GPT-OSS 20B normalization tiles
+
+- **Result:** **NOT_TRIGGERED** for conventional output tiling of the
+  existing single-device FP32 operation. This is a technical screen,
+  not legal clearance.
+- **Scope:** repeat the unchanged reduction within independent blocks
+  and partition disjoint output tiles. No cross-device reduction, new
+  cache policy, matrix instruction, quantization, wire format, or
+  change to the model, backend selection, or authority.
+
+## 2026-12-09 - Hosted GPT-OSS 20B expert projection scheduling
+
+- **Result:** **NOT_TRIGGERED**; schedules existing operations on one GPU.
+- **Scope:** assign the existing gate and up FP32 dots to separate
+  blocks within a launch, then apply the same activation in stream
+  order. Reuse scratch that the down projection does not yet own.
+  No tensor layout, numeric format, expert placement, routing policy,
+  cross-device communication, or matrix instruction changes.
+
+## 2026-12-09 - Hosted GPT-OSS 20B exact decode and normalization
+
+- **Result:** **NOT_TRIGGERED**; local arithmetic and memory tuning.
+- **Scope:** use byte selection to construct the existing FP32
+  E2M1 magnitudes from the same packed weights, and reuse each lane's
+  normalization samples across the existing reduction. No format or
+  scale changes, activation quantization, or new matrix instruction.
+
+## 2026-12-09 - Hosted GPT-OSS 20B parallel router scoring
+
+- **Result:** **NOT_TRIGGERED**; scheduling-only follow-up to the
+  resident CUDA graph.
+- **Scope:** move the existing 32 independent FP32 scores from one
+  CUDA block to eight on the same GPU. After all score writes, perform
+  the same top-four selection and normalization, with the same
+  low-ID tie break. No change to routing policy, tensor format, or
+  expert placement; no interdevice transport.
+
+## 2026-12-09 - Hosted GPT-OSS 20B INT8 vocabulary projection
+
+- **Result:** **TRIGGERED**; narrow design-around screen, not a Canadian
+  freedom-to-operate determination. No Canadian family status is asserted
+  from a foreign filing or a search miss.
+- **Scope:** opt-in only. Derive one symmetric scale over the complete
+  2,880-element final activation, pack signed bytes, and use NVIDIA's
+  [documented scalar byte-dot instruction](https://docs.nvidia.com/cuda/parallel-thread-execution/#integer-arithmetic-instructions-dp4a)
+  to evaluate already-stored Q8_0 vocabulary weights. The input scale is
+  applied once per logit; do not add weight calibration, change encoded
+  weight scales, or quantize the attention, KV cache, or experts.
+- **Design-around:** [WO2025250327A1](https://patents.google.com/patent/WO2025250327A1/en#claims)
+  claims scaling a subset via a per-tile scale; this design explicitly
+  measures the entire activation and never generates subvector scales.
+  [US12412082B2](https://patents.google.com/patent/US12412082B2/en#claims)
+  describes partitioning a tensor into vectors and deriving hierarchical
+  factors; the activation is not partitioned for scaling and its lone
+  factor is not hierarchical.
+  [US20260023817A1](https://patents.google.com/patent/US20260023817A1/en#claims)
+  specifies decoding paired 4-bit floating operands and shifting partial
+  products; this path uses signed bytes and has no 4-bit operands.
+  [WO2026039678A1](https://patents.google.com/patent/WO2026039678A1/en#claims)
+  decodes extended block-scale encodings; no new encoding is introduced.
+  Block-specific activation scales and INT8 MXFP4 expert dots are outside
+  this screen and must be reviewed separately before implementation.
+
+## 2026-12-09 - Hosted GPT-OSS 20B resident CUDA graph
+
+- **Result:** **TRIGGERED**, narrow technical screen for device placement
+  and ordinary kernel grouping; no freedom-to-operate determination.
+- **Scope:** use NVIDIA's documented [stream capture and replay](https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/cuda-graphs.html)
+  with MRML-owned FP32 kernels, checked Q8_0/MXFP4 weight extents, and a
+  fixed-size per-session FP32 KV cache. The host uploads one embedding and
+  a position; the same learned top-four router, causal mask, sink and
+  output head run on one GPU. Gate and up dot products share one input
+  read, without activation quantization or a new weight format.
+- **Scope exclusions:** [US20260141259A1 claim 1](https://patents.google.com/patent/US20260141259A1/en)
+  concerns overlapping shared-expert work with all-to-all communications;
+  this graph has neither shared-expert traffic nor interdevice exchanges.
+  The prior exclusions for specialized MX circuitry, integer replacement
+  of floating-point dot products, and changing scale encoding still apply.
+
+
+## 2026-12-09 - Hosted GPT-OSS grouped CPU expert projections
+
+- **Result:** **TRIGGERED**, narrow technical screen for the input schedule.
+- **Scope:** reuse one fixed-format weight read for the existing selections
+  in a bounded prompt chunk. Preserve each token's own top-four result and
+  contribution order. Compute ordinary binary32 products and keep the static
+  CPU/GPU assignment. Decode has two barriers over fixed scratch reads for
+  the already-selected experts. No expert cache, activation mixing, expert
+  migration, activation quantization, or external inference code.
+- **Scope exclusions:** [EP4609318A1 claim 1](https://patents.google.com/patent/EP4609318A1/en)
+  combines input tokens to form soft-routing slots. Here a slot identifies an
+  unchanged token and former route index; it never combines activations.
+  [US20250356164A1 claim 1](https://patents.google.com/patent/US20250356164A1/en)
+  calls for frequency-based hot expert buffers, unlike synchronous extent
+  reads into temporary scratch. The static hybrid preview exclusions still
+  apply. This is not a clearance determination.
+
+
+## 2026-12-09 - Hosted GPT-OSS 120B static hybrid placement
+
+- **Result:** **TRIGGERED**, narrow claim-element screen for the preview.
+- **Scope:** retain the existing 120B weights and route selection unchanged.
+  At local startup a single CUDA device receives fixed dense projections
+  and complete expert layers in model order until a checked memory limit.
+  No second accelerator, token-aware placement, balancing, migration, or
+  per-expert hot buffer. The CPU computes other expert rows directly as FP32.
+- **Scope exclusions:** [WO2024173054A1 claim 1](https://patents.google.com/patent/WO2024173054A1/en)
+  requires a routing assignment and a new distribution determined from that
+  assignment; layout here is fixed before processing any tokens.
+  [US20260178987A1 claim 1](https://patents.google.com/patent/US20260178987A1/en)
+  describes multiple accelerators with different dense/sparse hardware
+  characteristics sending inputs across the accelerator sets, unlike the
+  one CUDA stream driven by a regular host CPU here.
+  [US20250356164A1 claim 1](https://patents.google.com/patent/US20250356164A1/en)
+  requires frequency-dependent full and partial hot expert buffers; none
+  are implemented. The existing CUDA screen's exclusions remain in effect:
+  AVX2 unpacks to ordinary FP32 accumulation, not an integer-dot substitute
+  or quantized activations. No claim of Canadian clearance.
+
+## 2026-12-09 - Hosted GPT-OSS chat transfer batching
+
+- **Result:** **NOT_TRIGGERED**.
+- **Scope:** run the same existing CUDA projections in batches of
+  independent calls on one stream, consolidate transfers, keep small
+  CPU-read weights ready, and omit the host-only embedding extent from
+  the GPU allocation. Preserve only the unchanged system prefix on reset
+  or when the oldest turns are dropped.
+- **Reason:** ordinary buffering, disjoint output ranges, and cached
+  evaluation of identical tokens at identical positions. This does not
+  add an inference kernel, fused arithmetic, workload-based expert caching,
+  new weight encoding, or new hardware instructions.
+
+## 2026-12-09 - Hosted GPT-OSS interactive chat
+
+- **Result:** **NOT_TRIGGERED**.
+- **Scope:** keep the existing hosted model loaded, frame a text-only
+  conversation with its existing Harmony role markers, and reuse the
+  already-evaluated context within one terminal session.
+- **Reason:** this is conventional terminal I/O and reuse of previously
+  computed representations for an unchanged token prefix. Whole oldest turns
+  are removed on a fixed token budget; if positions change, the model rebuilds
+  from the retained text tokens. No specialized eviction, attention formula,
+  inference kernel, memory sharing, cryptography, or tool protocol is added.
+
+## 2026-12-09 - Hosted GPT-OSS CUDA projections
+
+- **Result:** **TRIGGERED**, narrow extension of the hosted CPU screen below.
+- **Scope:** bind the same validated tensor-data file ranges to a single
+  resident buffer. One warp per MXFP4 row decodes the published E8M0/E2M1
+  values into binary32 and performs ordinary binary32 multiplication,
+  addition and shuffle reduction. The existing Q8_0 kernel is reused.
+- **Scope exclusions:** [US20250285207A1](https://patents.google.com/patent/US20250285207A1/en)
+  describes specialized tensor-core circuitry for mixed MX formats; the
+  preview issues no tensor-core instructions and does not configure such
+  circuitry. [US20260023817A1](https://patents.google.com/patent/US20260023817A1/en)
+  converts floating-point dot products to signed-integer work; this path
+  multiplies and accumulates decoded floating-point values instead.
+  [WO2026039678A1](https://patents.google.com/patent/WO2026039678A1/en)
+  changes how scales or numbers are encoded at smaller granularity; the
+  preview never generates new scales or changes the 32-weight block format.
+  The CPU record's exclusions for merged sparsity metadata, multi-tier
+  scaling, hot expert caches and training remain in effect. Scope is only
+  this hosted FP32 projection; no Canadian status or clearance is inferred.
+
+## 2026-12-09 - Hosted GPT-OSS 20B CPU inference preview
+
+- **Result:** **TRIGGERED**, scoped technical screen; no opinion on freedom to operate.
+- **Scope:** load already-quantized MXFP4 weights, decode one published E8M0
+  scale plus 32 E2M1 weights per block, and evaluate fixed, pretrained GPT-OSS
+  20B weights one token at a time. A fixed-size KV cache and the model's own
+  learned top-four router are used; there is no training or model conversion.
+- **Reference:** [OCP MX v1.0, §§ 5.3.3 and 5.4.1](https://www.opencompute.org/documents/ocp-microscaling-formats-mx-v1-0-spec-final-pdf/)
+  describes the interchange layout. The limited published claims below were
+  examined for a missing technical element, not for Canadian status or a
+  license grant.
+- **Scope exclusions/design-around:** [WO2019217107A1, claims 1 and 8](https://patents.google.com/patent/WO2019217107A1/en)
+  select shared exponents and create multi-tiered block numbers. This reader
+  never selects exponents or forms a new block representation. It uses
+  ordinary binary32 arithmetic. [US20250292350A1, claim 1](https://patents.google.com/patent/US20250292350A1/en)
+  requires merged sparsity/scale metadata and a sparse matrix accelerator.
+  This build has neither.
+- [US20250356164A1, claim 1](https://patents.google.com/patent/US20250356164A1/en)
+  uses separate hot buffers based on expert frequency; this reads a bounded
+  ordinary file extent, without tracking frequency or staging hot experts.
+  [US20260203643A1, claim 1](https://patents.google.com/patent/US20260203643A1/en)
+  and [WO2026029855A1](https://patents.google.com/patent/WO2026029855A1/en)
+  cover mechanisms involving model transformation/fine-tuning and training
+  with a routing prior, respectively. The preview does not change the supplied
+  router or train the model.
+- Attention and rotary positioning are separate, ordinary CPU operations; no
+  fused matrix epilogue, specialized accelerator, retained prompt tokens as
+  sinks, or history-based router. The per-head sink is one supplied scalar
+  with no value vector. Re-screen before specialized accelerator/fusion,
+  quantization, trained routing, or expert caching. No Canadian status is
+  inferred from a foreign publication, and this record is not patent clearance.
+
 ## 2026-09-04 — Scope-bound local Git credential agent
 
 - **Scope:** a purpose-limited Unix credential daemon using peer credentials,
@@ -12841,3 +13117,107 @@ Reassess if a Canadian file with claims that map more directly to the
 design is identified. Record that file's current claims and event history
 before relying on it. The screen provides no conclusion of Canadian
 non-entry or legal clearance.
+
+## 2026-12-08 - Direct IPv6 HTTP and Happy Eyeballs v3 staging (Canada)
+
+- **Direct IPv6 milestone:** **NOT_TRIGGERED** for standard single-endpoint
+  IPv6 sockets and host address resolution. The runtime returns bounded
+  addresses without ranking their performance. HTTP connects to one caller-
+  selected endpoint; it does not compare endpoints or maintain server address
+  records. The original hostname, TLS and revocation checks are retained.
+- **Full v3 candidate:** **TRIGGERED**, disposition **HOLD** for live endpoint
+  racing pending targeted review. Pin design and tests to [IETF draft -06](
+  https://datatracker.ietf.org/doc/html/draft-ietf-happy-happyeyeballs-v3-06)
+  until re-reviewed; this is an Internet-Draft, not an RFC.
+- **Canadian application 3015486:** published claims 8-11 are material to
+  selecting between distinct devices serving the same resource based on
+  performance, including with A/AAAA and Happy Eyeballs. Claims 1-7 concern
+  the complementary address-record service, not the direct IPv6 milestone.
+  Technical overlap for full configurable racing: possible; for one explicit
+  endpoint without performance inputs or alternative devices: no apparent
+  overlap with those claims. A [copy of the published Canadian filing](
+  https://patents.google.com/patent/CA3015486A1/en#claims) reports
+  discontinuance effective 2021-08-31, but the
+  [CIPO record](https://brevets-patents.ic.gc.ca/opic-cipo/cpd/eng/patent/3015486/summary.html)
+  returned HTTP 429 on this review. Current legal status and any related rights
+  are not independently verified. Search confidence: preliminary; legal
+  status confidence: low.
+- **Other discovery references:** the published claims of CA3190142C concern
+  deriving and scoring probable hostnames from an observed ECH connection and a
+  hostname database; a forward lookup for the already selected origin does
+  none of that. Foreign filings on a proxy with paired addresses, deliberate
+  HTTP/2-vs-HTTP/3 probe traffic, and proxy-assisted transport negotiation were
+  triaged separately. This milestone implements none of those mechanisms.
+  Foreign filings are not evidence of a Canadian grant. Do not add those
+  mechanisms or claim clearance based on this first screening.
+- **Architecture for later work:** use the configured DNS authority, no
+  unsolicited fallback resolver. Keep original origin and application trust
+  policy distinct from DNS endpoints. Each candidate is admitted against the
+  same route and endpoint restrictions. DNS may suggest endpoints and ALPNs
+  but cannot alter authorization, certificate identity or revocation. No
+  direct DNS or socket fallback for Tor or capability-scoped update routes.
+  No application request until one attempt meets authentication policy; cancel
+  losers and use independently generated TLS shares and QUIC IDs. Do not
+  treat address-only racing, or a synchronous host address snapshot, as v3.
+
+### Configured DNS over HTTPS checkpoint
+
+- **NOT_TRIGGERED** for this single-resolver addition. Each call sends one
+  standard DNS question over authenticated HTTPS to the caller's fixed
+  bootstrap endpoint. The parser returns records for the question or
+  its bounded in-message CNAME chain. It does not create a resolver
+  address-record service or choose, measure, or race any returned endpoint.
+- The full live endpoint-racing scope above remains **TRIGGERED / HOLD**.
+  A configured resolver and DNS decoder do not change that disposition.
+
+### Configured DNS over dedicated QUIC checkpoint
+
+- **NOT_TRIGGERED** for the fixed-endpoint stub: reuse the existing QUIC
+  handshake and transport with an exact DoQ ALPN, one authenticated resolver,
+  and bounded RFC 9250 stream framing. This does not select between devices
+  or routes, intercept another client's traffic, or collect query tracers.
+- [Published Canadian application CA3237837A1](
+  https://patents.google.com/patent/CA3237837A1/en#claims) concerns correlating
+  intercepted encrypted DNS sessions and resolver notifications to enforce a
+  client-specific policy. This client has no interceptor, correlation service,
+  or resulting access decision; no apparent overlap with that mechanism.
+  This is a technical scope comparison, not patent-status verification or
+  legal clearance. The independent live racing hold above remains unchanged.
+- **NOT_TRIGGERED** for the interoperability correction: follow RFC 9001
+  confirmation at the same endpoint and discard optional RFC 9000 tokens
+  without storing them or changing trust or routing.
+
+### Parallel encrypted DNS checkpoint
+
+- **NOT_TRIGGERED** for concurrent DNS queries to one explicitly configured
+  resolver. The library yields completed A, AAAA, and HTTPS answers and walks
+  bounded HTTPS aliases. It does not measure or choose any resource-server
+  endpoint, transmit a request there, or authorize a route.
+- **TRIGGERED / HOLD** remains for live destination racing. The
+  [CIPO record for application 3015486](
+  https://brevets-patents.ic.gc.ca/opic-cipo/cpd/eng/patent/3015486/summary.html)
+  timed out on this check. A public filing mirror labels it discontinued;
+  no current official disposition was verified. This is a project review
+  hold, not a finding that the application is in force.
+
+### HTTPS ServiceMode protocol checkpoint
+
+- **NOT_TRIGGERED** for a no-I/O, single-record compatibility check. It
+  determines whether a parsed HTTPS record and the caller's configured
+  backend share TCP or QUIC capabilities, and reads the proposed port. It
+  does not select, resolve, or contact an endpoint; collect performance
+  data; race devices; or change DNS, TLS trust, or routing. No apparent
+  overlap with the previously identified limitations in application 3015486.
+- The official Canadian Patents Database still did not provide a readable
+  record on retry. The live endpoint racing disposition remains **HOLD**.
+  The protocol helper does not implement ECH or use its metadata to permit a
+  clear-name fallback.
+
+### Hosted GPT-OSS paired attention launch tiling
+
+- **NOT_TRIGGERED** for a local CUDA graph rearrangement. The existing
+  FP32 causal attention, rotary position calculation, KV layout, and
+  per-query sliding/full visibility rules are retained. The change groups
+  disjoint existing writes and reads into two ordered launches per layer;
+  it does not introduce new attention math, compression, quantization,
+  model behavior, runtime hardware controls, or a new graphics API.

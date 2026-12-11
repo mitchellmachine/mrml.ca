@@ -1,11 +1,13 @@
 {
-  "revision": "e348a9b268d109403a60306367b20badc3288841",
+  "revision": "40b128b82293d377f9771eb6fd5e171d215fbeb8",
   "paths": [
     "LICENSE",
     "README.md",
     "VALUES.md",
     "docs/ACCESSIBILITY.md",
     "docs/ACME.md",
+    "docs/ACME_CUTOVER.md",
+    "docs/ACME_EARLY_ROTATION.md",
     "docs/ACME_PRODUCTION_EVIDENCE.md",
     "docs/APPLICATION_PLATFORM.md",
     "docs/ARCHITECTURE.md",
@@ -114,6 +116,8 @@
     "docs/gitd/operations/TRUST_TRANSITION_VERIFIER_VALIDATION_2026-09-04.md",
     "docs/gitd/testing/CERTD_TEST_FIXTURE.md",
     "docs/gpu/DRIVER_BRINGUP.md",
+    "docs/gpu/GPT_OSS_CPU.md",
+    "docs/gpu/GPT_OSS_REPLAY_BENCH.md",
     "docs/gpu/GPU_ARCHITECTURE.md",
     "docs/gpu/VIRTUAL_GPU.md",
     "docs/gpu/graphics-api/ACCEPTANCE.md",

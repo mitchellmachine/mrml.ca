@@ -6,37 +6,37 @@
 
 | Measure | Current value |
 | --- | ---: |
-| Workspace packages | 102 |
-| Package manifests | 102 |
-| Compile edges | 326 |
-| Package edges | 264 |
+| Workspace packages | 110 |
+| Package manifests | 110 |
+| Compile edges | 359 |
+| Package edges | 291 |
 | Runtime-interface edges | 6 |
 | Build-tool edges | 0 |
 | System-release edges | 3 |
-| Feature declarations | 128 |
-| Artifact declarations | 161 |
-| Exact build-input declarations | 263 |
+| Feature declarations | 131 |
+| Artifact declarations | 169 |
+| Exact build-input declarations | 261 |
 | Declared integration tests | 11 |
 | Declared examples | 8 |
 | Declared benchmarks | 1 |
-| Declared binaries | 54 |
+| Declared binaries | 55 |
 
 ## Source and test inventory
 
 | Measure | Current value |
 | --- | ---: |
-| Rust source files | 1107 |
-| Rust source lines | 822739 |
-| Static `#[test]` annotations | 5959 |
+| Rust source files | 1170 |
+| Rust source lines | 841124 |
+| Static `#[test]` annotations | 6094 |
 | Largest Rust source | `packages/compiler/core/src/codegen/tests.rs` (999752 bytes) |
-| Files containing admitted unsafe boundaries | 214 |
-| Unsafe blocks | 2852 |
-| Unsafe functions | 451 |
+| Files containing admitted unsafe boundaries | 219 |
+| Unsafe blocks | 2894 |
+| Unsafe functions | 468 |
 | Unsafe implementations | 291 |
-| Unsafe extern blocks | 355 |
+| Unsafe extern blocks | 387 |
 | Unsafe traits | 68 |
-| Unsafe blocks without a preceding `SAFETY:` line comment | 2226 |
-| Unsafe attributes (manual review) | 168 |
+| Unsafe blocks without a preceding `SAFETY:` line comment | 2219 |
+| Unsafe attributes (manual review) | 197 |
 
 ## Enforced repository gates
 
